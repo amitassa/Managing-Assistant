@@ -1,0 +1,154 @@
+export type EntityType = "Team" | "Dept" | "Client";
+export type ScheduleType = "OneTime" | "Recurring";
+
+export interface System {
+  id: number;
+  name: string;
+}
+
+export interface Project {
+  id: number;
+  systemId: number;
+  system?: System;
+  name: string;
+  purpose: string;
+  output: string;
+  measurableKPIs: string;
+  confluenceUrl: string | null;
+  currentDeadline: string | null;
+  managerName: string;
+  seniorSponsorName: string;
+  leadTeamLeaderName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectEntity {
+  id: number;
+  projectId: number;
+  name: string;
+  roleInProject: string;
+  entityType: EntityType;
+}
+
+export interface ScheduleOccurrence {
+  id: number;
+  scheduleItemId: number;
+  occurrenceDate: string;
+}
+
+export interface ScheduleItem {
+  id: number;
+  epicId: number;
+  title: string;
+  purpose: string;
+  ownerName: string;
+  facilitatorName: string;
+  scheduleType: ScheduleType;
+  durationMinutes: number;
+  recurrenceRule: string | null;
+  isInvited: boolean;
+  isEnded: boolean;
+  occurrences: ScheduleOccurrence[];
+}
+
+export interface Epic {
+  id: number;
+  projectId: number;
+  name: string;
+  description: string | null;
+  scheduleItems: ScheduleItem[];
+}
+
+export interface DeadlineHistoryEntry {
+  id: number;
+  projectId: number;
+  oldDeadline: string | null;
+  newDeadline: string;
+  reasonForChange: string;
+  changedAt: string;
+}
+
+export interface ProjectDetail extends Project {
+  system: System;
+  entities: ProjectEntity[];
+  epics: Epic[];
+  deadlineHistory: DeadlineHistoryEntry[];
+}
+
+export interface CapacityReport {
+  projectId: number;
+  projectName: string;
+  totalWeeklyHours: number;
+  epics: { epicId: number; epicName: string; weeklyHours: number }[];
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) },
+  });
+
+  if (!res.ok) {
+    let message = "שגיאה לא צפויה";
+    try {
+      const body = await res.json();
+      if (body?.error) message = body.error;
+    } catch {
+      // response had no JSON body
+    }
+    throw new Error(message);
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  return res.json();
+}
+
+export const api = {
+  listSystems: () => request<System[]>("/api/systems"),
+  createSystem: (name: string) =>
+    request<System>("/api/systems", { method: "POST", body: JSON.stringify({ name }) }),
+
+  listProjects: () => request<Project[]>("/api/projects"),
+  getProject: (id: number) => request<ProjectDetail>(`/api/projects/${id}`),
+  createProject: (
+    data: Omit<Project, "id" | "system" | "currentDeadline" | "createdAt" | "updatedAt">
+  ) => request<Project>("/api/projects", { method: "POST", body: JSON.stringify(data) }),
+  updateDeadline: (id: number, data: { newDeadline: string; reason: string }) =>
+    request<Project>(`/api/projects/${id}/deadline`, { method: "POST", body: JSON.stringify(data) }),
+  getCapacity: (id: number) => request<CapacityReport>(`/api/projects/${id}/capacity`),
+
+  addEntity: (projectId: number, data: Omit<ProjectEntity, "id" | "projectId">) =>
+    request<ProjectEntity>(`/api/projects/${projectId}/entities`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  deleteEntity: (id: number) => request<void>(`/api/entities/${id}`, { method: "DELETE" }),
+
+  addEpic: (projectId: number, data: { name: string; description?: string }) =>
+    request<Epic>(`/api/projects/${projectId}/epics`, { method: "POST", body: JSON.stringify(data) }),
+  deleteEpic: (id: number) => request<void>(`/api/epics/${id}`, { method: "DELETE" }),
+
+  addScheduleItem: (
+    epicId: number,
+    data: Omit<ScheduleItem, "id" | "epicId" | "occurrences" | "isEnded">
+  ) =>
+    request<ScheduleItem>(`/api/epics/${epicId}/schedule-items`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  setScheduleItemInvited: (id: number, isInvited: boolean) =>
+    request<ScheduleItem>(`/api/schedule-items/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ isInvited }),
+    }),
+  setScheduleItemEnded: (id: number, isEnded: boolean) =>
+    request<ScheduleItem>(`/api/schedule-items/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ isEnded }),
+    }),
+  deleteScheduleItem: (id: number) =>
+    request<void>(`/api/schedule-items/${id}`, { method: "DELETE" }),
+};

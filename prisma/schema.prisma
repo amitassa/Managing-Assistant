@@ -1,0 +1,100 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// SQLite has no native enum support in Prisma, so EntityType ("Team" | "Dept" | "Client")
+// and ScheduleType ("OneTime" | "Recurring") are plain strings, validated at the service layer.
+
+model System {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  projects Project[]
+}
+
+model Project {
+  id                  Int      @id @default(autoincrement())
+  systemId            Int
+  name                String
+  purpose             String
+  output              String
+  measurableKPIs      String
+  confluenceUrl       String?
+  currentDeadline     DateTime?
+  managerName         String
+  seniorSponsorName   String
+  leadTeamLeaderName  String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  system          System            @relation(fields: [systemId], references: [id])
+  entities        ProjectEntity[]
+  epics           Epic[]
+  deadlineHistory DeadlineHistory[]
+}
+
+model ProjectEntity {
+  id            Int        @id @default(autoincrement())
+  projectId     Int
+  name          String
+  roleInProject String
+  entityType    String
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Epic {
+  id          Int     @id @default(autoincrement())
+  projectId   Int
+  name        String
+  description String?
+
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scheduleItems ScheduleItem[]
+}
+
+model ScheduleItem {
+  id              Int          @id @default(autoincrement())
+  epicId          Int
+  title           String
+  purpose         String
+  ownerName       String
+  facilitatorName String
+  scheduleType    String
+  durationMinutes Int
+  recurrenceRule  String?
+  // Whether this item has actually been scheduled/convened. For Recurring items this is a
+  // single Outlook-style flag for the whole series — scheduling it once covers every
+  // occurrence, there's no per-date status. `occurrences` below is just a list of dates.
+  isInvited       Boolean      @default(false)
+  // Recurring series only: marks the series as stopped. Stops auto-generating new upcoming
+  // occurrences and excludes it from capacity math, but keeps its past occurrences as history.
+  isEnded         Boolean      @default(false)
+
+  epic        Epic                @relation(fields: [epicId], references: [id], onDelete: Cascade)
+  occurrences ScheduleOccurrence[]
+}
+
+model ScheduleOccurrence {
+  id             Int      @id @default(autoincrement())
+  scheduleItemId Int
+  occurrenceDate DateTime
+
+  scheduleItem ScheduleItem @relation(fields: [scheduleItemId], references: [id], onDelete: Cascade)
+}
+
+model DeadlineHistory {
+  id              Int      @id @default(autoincrement())
+  projectId       Int
+  oldDeadline     DateTime?
+  newDeadline     DateTime
+  reasonForChange String
+  changedAt       DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
