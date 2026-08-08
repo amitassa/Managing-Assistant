@@ -41,8 +41,10 @@ export function requireDate(value: unknown, fieldNameHebrew: string): Date {
   }
   // A bare "YYYY-MM-DD" (e.g. from <input type="date">) is parsed by `new Date()` as UTC
   // midnight, which renders as the previous calendar day in any timezone behind UTC.
-  // Anchor it to UTC noon instead, which stays on the same calendar day in every real-world
-  // timezone (UTC-11 through UTC+13).
+  // Anchoring to UTC noon keeps the calendar day intact from UTC-12 through UTC+11, which
+  // covers every timezone this tool realistically runs in. Clients should still format
+  // date-only values with `timeZone: "UTC"` (see web/src/format.ts) — that makes the
+  // displayed day exact everywhere, including UTC+12..+14, rather than merely close.
   const d = DATE_ONLY_PATTERN.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value);
   if (Number.isNaN(d.getTime())) {
     throw new AppError(`השדה "${fieldNameHebrew}" אינו תאריך תקין`, 400);
