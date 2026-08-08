@@ -26,6 +26,7 @@ npx prisma migrate reset  # drop the local DB, reapply migrations, and reseed
 npx prisma db seed        # (re)run prisma/seed.ts against the current DB
 npx prisma studio         # browse/edit the local SQLite DB in a GUI
 npx tsc --noEmit          # type-check without emitting
+npm test                  # backend tests — see Testing below
 ```
 
 Frontend (`web/`):
@@ -33,10 +34,10 @@ Frontend (`web/`):
 ```bash
 npm run dev    # Vite dev server, port 5173, proxies /api/* to localhost:3000 (see web/vite.config.ts)
 npm run build   # tsc -b && vite build -> web/dist (served by the Express server when present)
+npm test        # frontend tests — see Testing below
 ```
 
 For local dev, run both `npm run dev` commands in parallel (root + `web/`) and use http://localhost:5173.
-There is no test suite yet.
 
 ## Architecture
 
@@ -61,10 +62,13 @@ src/routes/*.routes.ts   -> Express routers, one per resource; nested resources 
                             prisma or a service, return JSON.
 src/routes/api.router.ts -> mounts all resource routers under /api; nested routes must be registered
                             before their flatter parent route (see file) or Express matches the wrong one.
-src/server.ts            -> Express app: JSON body parsing, /health, /api mounted with an explicit
-                            `Content-Type: application/json; charset=utf-8` header, then (if `web/dist`
-                            exists) static-serves the built frontend with an SPA catch-all, then the
-                            error-handling middleware.
+src/app.ts               -> the Express app itself (no listener): JSON body parsing, /health, /api
+                            mounted with an explicit `Content-Type: application/json; charset=utf-8`
+                            header, then (if `web/dist` exists) static-serves the built frontend with
+                            an SPA catch-all, then the error-handling middleware. Exported unbound so
+                            tests can attach it to an ephemeral port (see Testing below).
+src/server.ts            -> imports app, calls app.listen(), handles SIGINT. Nothing else — keep it
+                            that way so app.ts stays testable without starting a real server.
 web/                      -> React + Vite + TypeScript, no router library (single App.tsx holds
                             list-vs-detail state). web/src/api.ts is the one place that knows the REST
                             shape — components never call fetch() directly.
@@ -112,3 +116,37 @@ through this service, not a direct `prisma.project.update`.
 **Capacity/BI math only counts active `Recurring` schedule items.** `capacity.service.ts` computes weekly hours
 per epic/project from `ScheduleItem.durationMinutes` where `scheduleType === "Recurring" && !isEnded`; `OneTime`
 items are one-off and ended series no longer meet, so both are intentionally excluded.
+
+## Testing
+
+Backend (`test/`, run via `npm test` at the repo root):
+
+```
+test/helpers/db.ts      -> real SQLite test DB (prisma/test.db, gitignored) + fixture builders.
+                           Deliberately not mocked — the ScheduleOccurrence unique constraint,
+                           P2003 FK mapping, and orderBy behavior only exist at the DB layer.
+test/helpers/server.ts   -> binds src/app.ts to an ephemeral port; route tests use native fetch,
+                            not supertest.
+test/lib/                -> pure validator unit tests
+test/services/            -> occurrence/deadline/capacity service tests (the bulk of the logic)
+test/routes/api.test.ts  -> REST contract tests through the real HTTP stack
+```
+
+Runs on `tsx --test` (`tsx` is already a devDependency), not bare `node --test` — Node's native
+runner can't resolve this project's Prisma/Express module interop; `tsx --test` can. The npm
+script also passes `--test-concurrency=1`: Node's runner parallelizes different test *files* by
+default, and every file's `prisma` client points at the same `test.db`, so one file's
+`beforeEach` reset was truncating tables mid-use by another file — surfaced as flaky FK
+violations. Serial execution fixed it.
+
+Frontend (`web/test/`, run via `npm test` inside `web/`): vitest + `@testing-library/react` +
+jsdom (`web/vitest.config.ts`, `web/test/setup.ts`) — the one place new devDependencies were
+accepted, since component tests need a DOM and JSX transform the backend setup doesn't provide.
+JSX test files must be named `.tsx`, not `.ts`, or they fail to parse. Coverage here is
+currently narrow by deliberate scope decision (`web/test/api.test.ts` tests `computeCapacity`
+only) — component-level tests were explicitly deferred, not forgotten.
+
+**Any test that claims to guard a specific regression should be proven non-vacuous**: temporarily
+revert the fix, confirm that exact test fails (and ideally only that test), then restore. This
+project's test suite was built by doing that for every non-obvious fix — see the commit history
+on `test/testing-strategy` for the pattern.

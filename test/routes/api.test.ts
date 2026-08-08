@@ -1,0 +1,427 @@
+import { test, describe, before, beforeEach, after } from "node:test";
+import assert from "node:assert/strict";
+import { apiRequest, startTestServer, type TestServer } from "../helpers/server";
+import { createEpic, createProject, disconnectDb, migrateTestDb, resetDb } from "../helpers/db";
+
+let server: TestServer;
+
+before(async () => {
+  migrateTestDb();
+  server = await startTestServer();
+});
+
+beforeEach(resetDb);
+
+after(async () => {
+  await server.close();
+  await disconnectDb();
+});
+
+function assertHebrewJson(contentType: string | null) {
+  assert.ok(contentType?.includes("application/json"), `expected JSON, got ${contentType}`);
+  assert.ok(contentType?.includes("charset=utf-8"), `expected utf-8 charset, got ${contentType}`);
+}
+
+describe("GET /health", () => {
+  test("returns 200 with a UTF-8 JSON body", async () => {
+    const res = await apiRequest<{ status: string }>(server.url("/health"));
+    assert.equal(res.status, 200);
+    assertHebrewJson(res.contentType);
+    assert.equal(res.body.status, "ok");
+  });
+});
+
+describe("unmatched /api routes", () => {
+  test("404s with a Hebrew error, not Express's default HTML page", async () => {
+    const res = await apiRequest<{ error: string }>(server.url("/api/does-not-exist"));
+    assert.equal(res.status, 404);
+    assertHebrewJson(res.contentType);
+    assert.ok(res.body.error.length > 0);
+  });
+});
+
+describe("POST /api/projects", () => {
+  test("400s when a required field is missing, with a Hebrew message", async () => {
+    const system = await createSystem();
+    const res = await apiRequest<{ error: string }>(server.url("/api/projects"), {
+      method: "POST",
+      body: JSON.stringify({ systemId: system.id, name: "פרויקט" /* missing purpose etc. */ }),
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /[֐-׿]/, "error message should be in Hebrew");
+  });
+
+  test("404s for a non-existent systemId rather than a raw FK error", async () => {
+    const res = await apiRequest<{ error: string }>(server.url("/api/projects"), {
+      method: "POST",
+      body: JSON.stringify(validProjectBody(999999)),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("201s and the project is retrievable afterwards", async () => {
+    const system = await createSystem();
+    const created = await apiRequest<{ id: number }>(server.url("/api/projects"), {
+      method: "POST",
+      body: JSON.stringify(validProjectBody(system.id)),
+    });
+    assert.equal(created.status, 201);
+
+    const fetched = await apiRequest(server.url(`/api/projects/${created.body.id}`));
+    assert.equal(fetched.status, 200);
+  });
+});
+
+describe("GET /api/projects", () => {
+  test("lists projects newest first, with their system attached", async () => {
+    const system = await createSystem();
+    const first = await apiRequest<{ id: number }>(server.url("/api/projects"), {
+      method: "POST",
+      body: JSON.stringify(validProjectBody(system.id)),
+    });
+    const second = await apiRequest<{ id: number }>(server.url("/api/projects"), {
+      method: "POST",
+      body: JSON.stringify(validProjectBody(system.id)),
+    });
+
+    const res = await apiRequest<{ id: number; system: { name: string } }[]>(
+      server.url("/api/projects")
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.body.length, 2);
+    assert.equal(res.body[0].id, second.body.id, "newest project should come first");
+    assert.equal(res.body[0].system.name, system.name);
+  });
+
+  test("returns an empty array, not an error, when there are no projects", async () => {
+    const res = await apiRequest<unknown[]>(server.url("/api/projects"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, []);
+  });
+});
+
+describe("GET /api/projects/:id", () => {
+  test("404s for a non-existent project", async () => {
+    const res = await apiRequest<{ error: string }>(server.url("/api/projects/999999"));
+    assert.equal(res.status, 404);
+    assert.match(res.body.error, /[֐-׿]/);
+  });
+});
+
+describe("PUT /api/projects/:id", () => {
+  test("updates the project's fields", async () => {
+    const { project } = await createProjectWithEpic();
+    const system = await createSystem();
+
+    const res = await apiRequest<{ name: string; systemId: number }>(
+      server.url(`/api/projects/${project.id}`),
+      { method: "PUT", body: JSON.stringify({ ...validProjectBody(system.id), name: "שם חדש" }) }
+    );
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.name, "שם חדש");
+    assert.equal(res.body.systemId, system.id);
+  });
+
+  test("404s for a non-existent project", async () => {
+    const system = await createSystem();
+    const res = await apiRequest(server.url("/api/projects/999999"), {
+      method: "PUT",
+      body: JSON.stringify(validProjectBody(system.id)),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("404s for a non-existent systemId, leaving the project untouched", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest(server.url(`/api/projects/${project.id}`), {
+      method: "PUT",
+      body: JSON.stringify(validProjectBody(999999)),
+    });
+    assert.equal(res.status, 404);
+
+    const unchanged = await apiRequest<{ systemId: number }>(server.url(`/api/projects/${project.id}`));
+    assert.equal(unchanged.body.systemId, project.systemId);
+  });
+
+  test("400s when a required field is missing", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest(server.url(`/api/projects/${project.id}`), {
+      method: "PUT",
+      body: JSON.stringify({ systemId: project.systemId, name: "רק שם" }),
+    });
+    assert.equal(res.status, 400);
+  });
+});
+
+describe("nested creates with a missing parent (P2003 -> 404, not 500)", () => {
+  test("POST entity under a non-existent project", async () => {
+    const res = await apiRequest<{ error: string }>(server.url("/api/projects/999999/entities"), {
+      method: "POST",
+      body: JSON.stringify({ name: "x", roleInProject: "y", entityType: "Team" }),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("POST epic under a non-existent project", async () => {
+    const res = await apiRequest<{ error: string }>(server.url("/api/projects/999999/epics"), {
+      method: "POST",
+      body: JSON.stringify({ name: "ציר" }),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("POST schedule item under a non-existent epic", async () => {
+    const res = await apiRequest<{ error: string }>(server.url("/api/epics/999999/schedule-items"), {
+      method: "POST",
+      body: JSON.stringify(validScheduleItemBody("OneTime")),
+    });
+    assert.equal(res.status, 404);
+  });
+});
+
+describe("POST /api/projects/:id/entities", () => {
+  test("creates an entity attached to the project", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest<{ id: number; projectId: number; entityType: string }>(
+      server.url(`/api/projects/${project.id}/entities`),
+      { method: "POST", body: JSON.stringify({ name: "צוות א", roleInProject: "פיתוח", entityType: "Team" }) }
+    );
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.projectId, project.id);
+    assert.equal(res.body.entityType, "Team");
+
+    const detail = await apiRequest<{ entities: { id: number }[] }>(
+      server.url(`/api/projects/${project.id}`)
+    );
+    assert.ok(detail.body.entities.some((e) => e.id === res.body.id));
+  });
+
+  test("rejects an entityType outside Team/Dept/Client", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest(server.url(`/api/projects/${project.id}/entities`), {
+      method: "POST",
+      body: JSON.stringify({ name: "x", roleInProject: "y", entityType: "Vendor" }),
+    });
+    assert.equal(res.status, 400);
+  });
+});
+
+describe("POST /api/projects/:id/epics", () => {
+  test("creates an epic attached to the project", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest<{ id: number; projectId: number }>(
+      server.url(`/api/projects/${project.id}/epics`),
+      { method: "POST", body: JSON.stringify({ name: "ציר חדש" }) }
+    );
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.projectId, project.id);
+
+    const detail = await apiRequest<{ epics: { id: number }[] }>(
+      server.url(`/api/projects/${project.id}`)
+    );
+    assert.ok(detail.body.epics.some((e) => e.id === res.body.id));
+  });
+});
+
+describe("GET /api/systems", () => {
+  test("lists systems alphabetically", async () => {
+    await createSystem("מערכת ג");
+    await createSystem("מערכת א");
+    await createSystem("מערכת ב");
+
+    const res = await apiRequest<{ name: string }[]>(server.url("/api/systems"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      res.body.map((s) => s.name),
+      ["מערכת א", "מערכת ב", "מערכת ג"]
+    );
+  });
+
+  test("returns an empty array when none exist", async () => {
+    const res = await apiRequest<unknown[]>(server.url("/api/systems"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, []);
+  });
+});
+
+describe("DELETE routes on a missing id", () => {
+  for (const path of ["/api/entities/999999", "/api/epics/999999", "/api/schedule-items/999999"]) {
+    test(`${path} 404s instead of 500ing`, async () => {
+      const res = await apiRequest(server.url(path), { method: "DELETE" });
+      assert.equal(res.status, 404);
+    });
+  }
+});
+
+describe("POST /api/epics/:id/schedule-items", () => {
+  test("rejects an unrecognized recurrenceRule", async () => {
+    const { epic } = await createProjectWithEpic();
+    const res = await apiRequest<{ error: string }>(server.url(`/api/epics/${epic.id}/schedule-items`), {
+      method: "POST",
+      body: JSON.stringify({ ...validScheduleItemBody("Recurring"), recurrenceRule: "bogus" }),
+    });
+    assert.equal(res.status, 400);
+  });
+
+  test("accepts a valid recurrenceRule and auto-generates occurrences", async () => {
+    const { epic } = await createProjectWithEpic();
+    const res = await apiRequest<{ occurrences: unknown[] }>(
+      server.url(`/api/epics/${epic.id}/schedule-items`),
+      { method: "POST", body: JSON.stringify(validScheduleItemBody("Recurring")) }
+    );
+    assert.equal(res.status, 201);
+    assert.equal(res.body.occurrences.length, 4);
+  });
+
+  test("a OneTime item needs no recurrenceRule and gets no occurrences", async () => {
+    const { epic } = await createProjectWithEpic();
+    const res = await apiRequest<{ occurrences: unknown[] }>(
+      server.url(`/api/epics/${epic.id}/schedule-items`),
+      { method: "POST", body: JSON.stringify(validScheduleItemBody("OneTime")) }
+    );
+    assert.equal(res.status, 201);
+    assert.equal(res.body.occurrences.length, 0);
+  });
+});
+
+describe("PATCH /api/schedule-items/:id", () => {
+  test('rejects the string "false" instead of coercing it to true', async () => {
+    const { epic } = await createProjectWithEpic();
+    const created = await apiRequest<{ id: number }>(server.url(`/api/epics/${epic.id}/schedule-items`), {
+      method: "POST",
+      body: JSON.stringify(validScheduleItemBody("Recurring")),
+    });
+
+    const res = await apiRequest<{ error: string }>(server.url(`/api/schedule-items/${created.body.id}`), {
+      method: "PATCH",
+      body: JSON.stringify({ isEnded: "false" }),
+    });
+    assert.equal(res.status, 400);
+  });
+
+  test("ending a series cancels its upcoming occurrences but keeps it visible", async () => {
+    const { epic } = await createProjectWithEpic();
+    const created = await apiRequest<{ id: number; occurrences: unknown[] }>(
+      server.url(`/api/epics/${epic.id}/schedule-items`),
+      { method: "POST", body: JSON.stringify(validScheduleItemBody("Recurring")) }
+    );
+    assert.equal(created.body.occurrences.length, 4);
+
+    const ended = await apiRequest<{ isEnded: boolean; occurrences: unknown[] }>(
+      server.url(`/api/schedule-items/${created.body.id}`),
+      { method: "PATCH", body: JSON.stringify({ isEnded: true }) }
+    );
+    assert.equal(ended.status, 200);
+    assert.equal(ended.body.isEnded, true);
+    assert.equal(ended.body.occurrences.length, 0);
+  });
+
+  test("404s for a non-existent schedule item", async () => {
+    const res = await apiRequest(server.url("/api/schedule-items/999999"), {
+      method: "PATCH",
+      body: JSON.stringify({ isInvited: true }),
+    });
+    assert.equal(res.status, 404);
+  });
+});
+
+describe("POST /api/projects/:id/deadline", () => {
+  test("rejects an empty reason", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest<{ error: string }>(server.url(`/api/projects/${project.id}/deadline`), {
+      method: "POST",
+      body: JSON.stringify({ newDeadline: "2027-01-01", reason: "" }),
+    });
+    assert.equal(res.status, 400);
+  });
+
+  test("updates the deadline and is reflected in the project's history", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest<{ currentDeadline: string }>(
+      server.url(`/api/projects/${project.id}/deadline`),
+      { method: "POST", body: JSON.stringify({ newDeadline: "2027-06-15", reason: "עדכון תכנון" }) }
+    );
+    assert.equal(res.status, 200);
+
+    const detail = await apiRequest<{ deadlineHistory: { reasonForChange: string }[] }>(
+      server.url(`/api/projects/${project.id}`)
+    );
+    assert.equal(detail.body.deadlineHistory.length, 1);
+    assert.equal(detail.body.deadlineHistory[0].reasonForChange, "עדכון תכנון");
+  });
+});
+
+describe("POST /api/systems", () => {
+  test("rejects a duplicate name with a Hebrew 400, not a raw constraint error", async () => {
+    await createSystem("מערכת כפולה");
+    const res = await apiRequest<{ error: string }>(server.url("/api/systems"), {
+      method: "POST",
+      body: JSON.stringify({ name: "מערכת כפולה" }),
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /[֐-׿]/);
+  });
+});
+
+describe("GET /api/projects/:id/capacity", () => {
+  test("reflects durations from the project's active recurring items", async () => {
+    const { epic } = await createProjectWithEpic();
+    await apiRequest(server.url(`/api/epics/${epic.id}/schedule-items`), {
+      method: "POST",
+      body: JSON.stringify({ ...validScheduleItemBody("Recurring"), durationMinutes: 30 }),
+    });
+
+    const res = await apiRequest<{ totalWeeklyHours: number }>(
+      server.url(`/api/projects/${epic.projectId}/capacity`)
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.body.totalWeeklyHours, 0.5);
+  });
+});
+
+// --- fixtures -------------------------------------------------------------
+
+async function createSystem(name = `מערכת ${Math.random().toString(36).slice(2, 8)}`) {
+  const res = await apiRequest<{ id: number; name: string }>(server.url("/api/systems"), {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  assert.equal(res.status, 201, `fixture setup failed: ${JSON.stringify(res.body)}`);
+  return res.body;
+}
+
+function validProjectBody(systemId: number) {
+  return {
+    systemId,
+    name: "פרויקט בדיקה",
+    purpose: "מטרה",
+    output: "תפוקה",
+    measurableKPIs: "יעדים",
+    managerName: "מנהל",
+    seniorSponsorName: "בכיר",
+    leadTeamLeaderName: "ראש צוות",
+  };
+}
+
+function validScheduleItemBody(scheduleType: "OneTime" | "Recurring") {
+  return {
+    title: "כותרת",
+    purpose: "מטרה",
+    ownerName: "בראשות",
+    facilitatorName: "מוביל דיון",
+    scheduleType,
+    durationMinutes: 30,
+    ...(scheduleType === "Recurring" ? { recurrenceRule: "WEEKLY" } : {}),
+  };
+}
+
+// Goes through the DB helpers directly (not the API) purely for setup speed/brevity — the
+// routes under test are the ones exercised in each `test()` body, not these fixtures.
+async function createProjectWithEpic() {
+  const project = await createProject();
+  const epic = await createEpic(project.id);
+  return { project, epic };
+}
