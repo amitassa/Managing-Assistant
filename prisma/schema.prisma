@@ -86,6 +86,11 @@ model ScheduleOccurrence {
   occurrenceDate DateTime
 
   scheduleItem ScheduleItem @relation(fields: [scheduleItemId], references: [id], onDelete: Cascade)
+
+  // Also doubles as the race-condition guard for ensureUpcomingOccurrences: concurrent
+  // top-up calls computing the same dates get deduped via createMany's skipDuplicates
+  // instead of each inserting its own copy.
+  @@unique([scheduleItemId, occurrenceDate])
 }
 
 model DeadlineHistory {

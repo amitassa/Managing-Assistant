@@ -5,7 +5,7 @@ import { asyncHandler } from "../lib/asyncHandler";
 import { optionalString, requireDate, requireId, requireString } from "../lib/validate";
 import { updateProjectDeadline } from "../services/deadline.service";
 import { getProjectCapacityReport } from "../services/capacity.service";
-import { ensureUpcomingOccurrences } from "../services/occurrence.service";
+import { ensureUpcomingOccurrencesForProject } from "../services/occurrence.service";
 
 export const projectsRouter = Router();
 
@@ -25,13 +25,10 @@ projectsRouter.get(
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id, "מזהה פרויקט");
 
-    // Top up any Recurring item under this project to UPCOMING_OCCURRENCES_COUNT future
-    // dates before reading — occurrences drift out of date as time passes otherwise.
-    const recurringItemIds = await prisma.scheduleItem.findMany({
-      where: { epic: { projectId: id }, scheduleType: "Recurring" },
-      select: { id: true },
-    });
-    await Promise.all(recurringItemIds.map((item) => ensureUpcomingOccurrences(item.id)));
+    // Top up every Recurring item under this project to UPCOMING_OCCURRENCES_COUNT future
+    // dates before reading — occurrences drift out of date as time passes otherwise. Done
+    // as one batched read+write for the whole project rather than per item.
+    await ensureUpcomingOccurrencesForProject(id);
 
     const project = await prisma.project.findUnique({
       where: { id },
