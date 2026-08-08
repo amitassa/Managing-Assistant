@@ -3,7 +3,14 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { AppError } from "../lib/errors";
 import { asyncHandler } from "../lib/asyncHandler";
-import { optionalString, requireId, requireOneOf, requirePositiveInt, requireString } from "../lib/validate";
+import {
+  optionalString,
+  requireBoolean,
+  requireId,
+  requireOneOf,
+  requirePositiveInt,
+  requireString,
+} from "../lib/validate";
 import { SCHEDULE_TYPES } from "../lib/constants";
 import { cancelFutureOccurrences, ensureUpcomingOccurrences } from "../services/occurrence.service";
 
@@ -28,7 +35,7 @@ epicScheduleItemsRouter.post(
         scheduleType: requireOneOf(body.scheduleType, SCHEDULE_TYPES, "סוג הלו\"ז"),
         durationMinutes: requirePositiveInt(body.durationMinutes, "משך בדקות"),
         recurrenceRule: optionalString(body.recurrenceRule),
-        isInvited: Boolean(body.isInvited),
+        isInvited: body.isInvited === undefined ? false : requireBoolean(body.isInvited, "זומן"),
       },
     });
 
@@ -57,8 +64,8 @@ scheduleItemsRouter.patch(
     const body = req.body ?? {};
 
     const data: { isInvited?: boolean; isEnded?: boolean } = {};
-    if ("isInvited" in body) data.isInvited = Boolean(body.isInvited);
-    if ("isEnded" in body) data.isEnded = Boolean(body.isEnded);
+    if ("isInvited" in body) data.isInvited = requireBoolean(body.isInvited, "זומן");
+    if ("isEnded" in body) data.isEnded = requireBoolean(body.isEnded, "הסתיים");
 
     try {
       await prisma.scheduleItem.update({ where: { id }, data });

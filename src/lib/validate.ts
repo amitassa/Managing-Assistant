@@ -41,6 +41,13 @@ export function requireDate(value: unknown, fieldNameHebrew: string): Date {
   return d;
 }
 
+export function requireBoolean(value: unknown, fieldNameHebrew: string): boolean {
+  if (typeof value !== "boolean") {
+    throw new AppError(`השדה "${fieldNameHebrew}" חייב להיות ערך בוליאני (true/false)`, 400);
+  }
+  return value;
+}
+
 export function requireId(value: unknown, fieldNameHebrew: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0) {
