@@ -33,8 +33,17 @@ export function requirePositiveInt(value: unknown, fieldNameHebrew: string): num
   return n;
 }
 
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 export function requireDate(value: unknown, fieldNameHebrew: string): Date {
-  const d = new Date(value as string);
+  if (typeof value !== "string") {
+    throw new AppError(`השדה "${fieldNameHebrew}" אינו תאריך תקין`, 400);
+  }
+  // A bare "YYYY-MM-DD" (e.g. from <input type="date">) is parsed by `new Date()` as UTC
+  // midnight, which renders as the previous calendar day in any timezone behind UTC.
+  // Anchor it to UTC noon instead, which stays on the same calendar day in every real-world
+  // timezone (UTC-11 through UTC+13).
+  const d = DATE_ONLY_PATTERN.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value);
   if (Number.isNaN(d.getTime())) {
     throw new AppError(`השדה "${fieldNameHebrew}" אינו תאריך תקין`, 400);
   }
