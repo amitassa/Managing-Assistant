@@ -27,26 +27,26 @@ export async function getProjectCapacityReport(projectId: number) {
     throw new AppError(`פרויקט עם מזהה ${projectId} לא נמצא`, 404);
   }
 
+  let projectTotalMinutes = 0;
   const epics = project.epics.map((epic) => {
-    const totalMinutes = epic.scheduleItems
+    const epicMinutes = epic.scheduleItems
       .filter((item) => item.scheduleType === "Recurring" && !item.isEnded)
       .reduce((sum, item) => sum + item.durationMinutes, 0);
+    projectTotalMinutes += epicMinutes;
 
     return {
       epicId: epic.id,
       epicName: epic.name,
-      weeklyHours: minutesToHours(totalMinutes),
+      weeklyHours: minutesToHours(epicMinutes),
     };
   });
-
-  const totalWeeklyHours = minutesToHours(
-    epics.reduce((sum, epic) => sum + epic.weeklyHours * 60, 0)
-  );
 
   return {
     projectId,
     projectName: project.name,
-    totalWeeklyHours,
+    // Summed from raw minutes, not reconstructed from the already-rounded per-epic hours
+    // above — otherwise the total can drift from what the underlying data actually sums to.
+    totalWeeklyHours: minutesToHours(projectTotalMinutes),
     epics,
   };
 }

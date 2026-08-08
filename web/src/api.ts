@@ -84,6 +84,31 @@ export interface CapacityReport {
   epics: { epicId: number; epicName: string; weeklyHours: number }[];
 }
 
+function minutesToHours(minutes: number): number {
+  return Math.round((minutes / 60) * 100) / 100;
+}
+
+// Mirrors capacity.service.ts's getProjectCapacityReport exactly, computed from a
+// ProjectDetail response that's already been fetched — avoids a second network round trip
+// for data that's a pure function of what GET /api/projects/:id already returned.
+export function computeCapacity(project: ProjectDetail): CapacityReport {
+  let totalMinutes = 0;
+  const epics = project.epics.map((epic) => {
+    const epicMinutes = epic.scheduleItems
+      .filter((item) => item.scheduleType === "Recurring" && !item.isEnded)
+      .reduce((sum, item) => sum + item.durationMinutes, 0);
+    totalMinutes += epicMinutes;
+    return { epicId: epic.id, epicName: epic.name, weeklyHours: minutesToHours(epicMinutes) };
+  });
+
+  return {
+    projectId: project.id,
+    projectName: project.name,
+    totalWeeklyHours: minutesToHours(totalMinutes),
+    epics,
+  };
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...options,
