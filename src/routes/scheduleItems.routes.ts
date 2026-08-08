@@ -1,11 +1,16 @@
 import { Router } from "express";
-import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
-import { AppError } from "../lib/errors";
 import { asyncHandler } from "../lib/asyncHandler";
-import { optionalString, requireId, requireOneOf, requirePositiveInt, requireString } from "../lib/validate";
-import { SCHEDULE_TYPES } from "../lib/constants";
+import {
+  requireBoolean,
+  requireId,
+  requireOneOf,
+  requirePositiveInt,
+  requireString,
+} from "../lib/validate";
+import { RECURRENCE_RULES, SCHEDULE_TYPES } from "../lib/constants";
 import { cancelFutureOccurrences, ensureUpcomingOccurrences } from "../services/occurrence.service";
+import { withNotFoundOn404 } from "../lib/prismaErrors";
 
 const occurrencesOrder = { occurrences: { orderBy: { occurrenceDate: "asc" as const } } };
 
@@ -17,20 +22,29 @@ epicScheduleItemsRouter.post(
   asyncHandler(async (req, res) => {
     const epicId = requireId(req.params.epicId, "מזהה ציר");
     const body = req.body ?? {};
+    const scheduleType = requireOneOf(body.scheduleType, SCHEDULE_TYPES, "סוג הלו\"ז");
+    // Only Recurring items have a recurrence — required and validated for them, ignored
+    // (never stored) for OneTime ones.
+    const recurrenceRule =
+      scheduleType === "Recurring" ? requireOneOf(body.recurrenceRule, RECURRENCE_RULES, "מחזוריות") : undefined;
 
-    const item = await prisma.scheduleItem.create({
-      data: {
-        epicId,
-        title: requireString(body.title, "כותרת"),
-        purpose: requireString(body.purpose, "מטרה"),
-        ownerName: requireString(body.ownerName, "בראשות"),
-        facilitatorName: requireString(body.facilitatorName, "מוביל הדיון"),
-        scheduleType: requireOneOf(body.scheduleType, SCHEDULE_TYPES, "סוג הלו\"ז"),
-        durationMinutes: requirePositiveInt(body.durationMinutes, "משך בדקות"),
-        recurrenceRule: optionalString(body.recurrenceRule),
-        isInvited: Boolean(body.isInvited),
-      },
-    });
+    const item = await withNotFoundOn404(
+      () =>
+        prisma.scheduleItem.create({
+          data: {
+            epicId,
+            title: requireString(body.title, "כותרת"),
+            purpose: requireString(body.purpose, "מטרה"),
+            ownerName: requireString(body.ownerName, "בראשות"),
+            facilitatorName: requireString(body.facilitatorName, "מוביל הדיון"),
+            scheduleType,
+            durationMinutes: requirePositiveInt(body.durationMinutes, "משך בדקות"),
+            recurrenceRule,
+            isInvited: body.isInvited === undefined ? false : requireBoolean(body.isInvited, "זומן"),
+          },
+        }),
+      `ציר עם מזהה ${epicId} לא נמצא`
+    );
 
     // New Recurring items start with their first UPCOMING_OCCURRENCES_COUNT dates
     // auto-generated — there's no manual "add a date" step.
@@ -57,31 +71,27 @@ scheduleItemsRouter.patch(
     const body = req.body ?? {};
 
     const data: { isInvited?: boolean; isEnded?: boolean } = {};
-    if ("isInvited" in body) data.isInvited = Boolean(body.isInvited);
-    if ("isEnded" in body) data.isEnded = Boolean(body.isEnded);
+    if ("isInvited" in body) data.isInvited = requireBoolean(body.isInvited, "זומן");
+    if ("isEnded" in body) data.isEnded = requireBoolean(body.isEnded, "הסתיים");
 
-    try {
-      await prisma.scheduleItem.update({ where: { id }, data });
+    await withNotFoundOn404(
+      () => prisma.scheduleItem.update({ where: { id }, data }),
+      `פריט לו"ז עם מזהה ${id} לא נמצא`
+    );
 
-      if ("isEnded" in data) {
-        if (data.isEnded) {
-          await cancelFutureOccurrences(id);
-        } else {
-          await ensureUpcomingOccurrences(id);
-        }
+    if ("isEnded" in data) {
+      if (data.isEnded) {
+        await cancelFutureOccurrences(id);
+      } else {
+        await ensureUpcomingOccurrences(id);
       }
-
-      const withOccurrences = await prisma.scheduleItem.findUnique({
-        where: { id },
-        include: occurrencesOrder,
-      });
-      res.json(withOccurrences);
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
-        throw new AppError(`פריט לו"ז עם מזהה ${id} לא נמצא`, 404);
-      }
-      throw err;
     }
+
+    const withOccurrences = await prisma.scheduleItem.findUnique({
+      where: { id },
+      include: occurrencesOrder,
+    });
+    res.json(withOccurrences);
   })
 );
 
@@ -89,14 +99,10 @@ scheduleItemsRouter.delete(
   "/:id",
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id, "מזהה פריט לו\"ז");
-    try {
-      await prisma.scheduleItem.delete({ where: { id } });
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
-        throw new AppError(`פריט לו"ז עם מזהה ${id} לא נמצא`, 404);
-      }
-      throw err;
-    }
+    await withNotFoundOn404(
+      () => prisma.scheduleItem.delete({ where: { id } }),
+      `פריט לו"ז עם מזהה ${id} לא נמצא`
+    );
     res.status(204).send();
   })
 );

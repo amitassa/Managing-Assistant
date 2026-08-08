@@ -1,5 +1,6 @@
 export type EntityType = "Team" | "Dept" | "Client";
 export type ScheduleType = "OneTime" | "Recurring";
+export type RecurrenceRule = "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY";
 
 export interface System {
   id: number;
@@ -46,7 +47,7 @@ export interface ScheduleItem {
   facilitatorName: string;
   scheduleType: ScheduleType;
   durationMinutes: number;
-  recurrenceRule: string | null;
+  recurrenceRule: RecurrenceRule | null;
   isInvited: boolean;
   isEnded: boolean;
   occurrences: ScheduleOccurrence[];
@@ -81,6 +82,31 @@ export interface CapacityReport {
   projectName: string;
   totalWeeklyHours: number;
   epics: { epicId: number; epicName: string; weeklyHours: number }[];
+}
+
+function minutesToHours(minutes: number): number {
+  return Math.round((minutes / 60) * 100) / 100;
+}
+
+// Mirrors capacity.service.ts's getProjectCapacityReport exactly, computed from a
+// ProjectDetail response that's already been fetched — avoids a second network round trip
+// for data that's a pure function of what GET /api/projects/:id already returned.
+export function computeCapacity(project: ProjectDetail): CapacityReport {
+  let totalMinutes = 0;
+  const epics = project.epics.map((epic) => {
+    const epicMinutes = epic.scheduleItems
+      .filter((item) => item.scheduleType === "Recurring" && !item.isEnded)
+      .reduce((sum, item) => sum + item.durationMinutes, 0);
+    totalMinutes += epicMinutes;
+    return { epicId: epic.id, epicName: epic.name, weeklyHours: minutesToHours(epicMinutes) };
+  });
+
+  return {
+    projectId: project.id,
+    projectName: project.name,
+    totalWeeklyHours: minutesToHours(totalMinutes),
+    epics,
+  };
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {

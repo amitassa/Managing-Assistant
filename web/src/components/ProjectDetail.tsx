@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { api } from "../api";
-import type { CapacityReport, ProjectDetail as ProjectDetailData } from "../api";
+import { api, computeCapacity } from "../api";
+import type { ProjectDetail as ProjectDetailData } from "../api";
 import { DeadlineSection } from "./DeadlineSection";
 import { EntitiesSection } from "./EntitiesSection";
 import { EpicsSection } from "./EpicsSection";
@@ -12,7 +12,6 @@ interface Props {
 
 export function ProjectDetail({ projectId, onBack }: Props) {
   const [project, setProject] = useState<ProjectDetailData | null>(null);
-  const [capacity, setCapacity] = useState<CapacityReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -20,10 +19,10 @@ export function ProjectDetail({ projectId, onBack }: Props) {
   // mutation. It never toggles `loading` itself, so a refresh after e.g. toggling a
   // checkbox updates the data in place instead of unmounting the page back to "טוען...".
   function refresh() {
-    return Promise.all([api.getProject(projectId), api.getCapacity(projectId)])
-      .then(([p, c]) => {
+    return api
+      .getProject(projectId)
+      .then((p) => {
         setProject(p);
-        setCapacity(c);
         setError(null);
       })
       .catch((err) => setError(err.message));
@@ -37,9 +36,9 @@ export function ProjectDetail({ projectId, onBack }: Props) {
   if (loading) return <p>טוען...</p>;
   if (!project) return <p className="error">{error}</p>;
 
-  const weeklyHoursByEpic = Object.fromEntries(
-    (capacity?.epics ?? []).map((e) => [e.epicId, e.weeklyHours])
-  );
+  // Capacity is a pure function of the project data we already have — no separate fetch.
+  const capacity = computeCapacity(project);
+  const weeklyHoursByEpic = Object.fromEntries(capacity.epics.map((e) => [e.epicId, e.weeklyHours]));
 
   return (
     <div>
@@ -105,7 +104,7 @@ export function ProjectDetail({ projectId, onBack }: Props) {
         projectId={project.id}
         epics={project.epics}
         weeklyHoursByEpic={weeklyHoursByEpic}
-        totalWeeklyHours={capacity?.totalWeeklyHours ?? 0}
+        totalWeeklyHours={capacity.totalWeeklyHours}
         onChange={refresh}
       />
     </div>
