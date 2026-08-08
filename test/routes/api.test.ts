@@ -72,6 +72,88 @@ describe("POST /api/projects", () => {
   });
 });
 
+describe("GET /api/projects", () => {
+  test("lists projects newest first, with their system attached", async () => {
+    const system = await createSystem();
+    const first = await apiRequest<{ id: number }>(server.url("/api/projects"), {
+      method: "POST",
+      body: JSON.stringify(validProjectBody(system.id)),
+    });
+    const second = await apiRequest<{ id: number }>(server.url("/api/projects"), {
+      method: "POST",
+      body: JSON.stringify(validProjectBody(system.id)),
+    });
+
+    const res = await apiRequest<{ id: number; system: { name: string } }[]>(
+      server.url("/api/projects")
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.body.length, 2);
+    assert.equal(res.body[0].id, second.body.id, "newest project should come first");
+    assert.equal(res.body[0].system.name, system.name);
+  });
+
+  test("returns an empty array, not an error, when there are no projects", async () => {
+    const res = await apiRequest<unknown[]>(server.url("/api/projects"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, []);
+  });
+});
+
+describe("GET /api/projects/:id", () => {
+  test("404s for a non-existent project", async () => {
+    const res = await apiRequest<{ error: string }>(server.url("/api/projects/999999"));
+    assert.equal(res.status, 404);
+    assert.match(res.body.error, /[֐-׿]/);
+  });
+});
+
+describe("PUT /api/projects/:id", () => {
+  test("updates the project's fields", async () => {
+    const { project } = await createProjectWithEpic();
+    const system = await createSystem();
+
+    const res = await apiRequest<{ name: string; systemId: number }>(
+      server.url(`/api/projects/${project.id}`),
+      { method: "PUT", body: JSON.stringify({ ...validProjectBody(system.id), name: "שם חדש" }) }
+    );
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.name, "שם חדש");
+    assert.equal(res.body.systemId, system.id);
+  });
+
+  test("404s for a non-existent project", async () => {
+    const system = await createSystem();
+    const res = await apiRequest(server.url("/api/projects/999999"), {
+      method: "PUT",
+      body: JSON.stringify(validProjectBody(system.id)),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("404s for a non-existent systemId, leaving the project untouched", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest(server.url(`/api/projects/${project.id}`), {
+      method: "PUT",
+      body: JSON.stringify(validProjectBody(999999)),
+    });
+    assert.equal(res.status, 404);
+
+    const unchanged = await apiRequest<{ systemId: number }>(server.url(`/api/projects/${project.id}`));
+    assert.equal(unchanged.body.systemId, project.systemId);
+  });
+
+  test("400s when a required field is missing", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest(server.url(`/api/projects/${project.id}`), {
+      method: "PUT",
+      body: JSON.stringify({ systemId: project.systemId, name: "רק שם" }),
+    });
+    assert.equal(res.status, 400);
+  });
+});
+
 describe("nested creates with a missing parent (P2003 -> 404, not 500)", () => {
   test("POST entity under a non-existent project", async () => {
     const res = await apiRequest<{ error: string }>(server.url("/api/projects/999999/entities"), {
@@ -95,6 +177,73 @@ describe("nested creates with a missing parent (P2003 -> 404, not 500)", () => {
       body: JSON.stringify(validScheduleItemBody("OneTime")),
     });
     assert.equal(res.status, 404);
+  });
+});
+
+describe("POST /api/projects/:id/entities", () => {
+  test("creates an entity attached to the project", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest<{ id: number; projectId: number; entityType: string }>(
+      server.url(`/api/projects/${project.id}/entities`),
+      { method: "POST", body: JSON.stringify({ name: "צוות א", roleInProject: "פיתוח", entityType: "Team" }) }
+    );
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.projectId, project.id);
+    assert.equal(res.body.entityType, "Team");
+
+    const detail = await apiRequest<{ entities: { id: number }[] }>(
+      server.url(`/api/projects/${project.id}`)
+    );
+    assert.ok(detail.body.entities.some((e) => e.id === res.body.id));
+  });
+
+  test("rejects an entityType outside Team/Dept/Client", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest(server.url(`/api/projects/${project.id}/entities`), {
+      method: "POST",
+      body: JSON.stringify({ name: "x", roleInProject: "y", entityType: "Vendor" }),
+    });
+    assert.equal(res.status, 400);
+  });
+});
+
+describe("POST /api/projects/:id/epics", () => {
+  test("creates an epic attached to the project", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest<{ id: number; projectId: number }>(
+      server.url(`/api/projects/${project.id}/epics`),
+      { method: "POST", body: JSON.stringify({ name: "ציר חדש" }) }
+    );
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.projectId, project.id);
+
+    const detail = await apiRequest<{ epics: { id: number }[] }>(
+      server.url(`/api/projects/${project.id}`)
+    );
+    assert.ok(detail.body.epics.some((e) => e.id === res.body.id));
+  });
+});
+
+describe("GET /api/systems", () => {
+  test("lists systems alphabetically", async () => {
+    await createSystem("מערכת ג");
+    await createSystem("מערכת א");
+    await createSystem("מערכת ב");
+
+    const res = await apiRequest<{ name: string }[]>(server.url("/api/systems"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      res.body.map((s) => s.name),
+      ["מערכת א", "מערכת ב", "מערכת ג"]
+    );
+  });
+
+  test("returns an empty array when none exist", async () => {
+    const res = await apiRequest<unknown[]>(server.url("/api/systems"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, []);
   });
 });
 
