@@ -1,5 +1,6 @@
 export type EntityType = "Team" | "Dept" | "Client";
 export type ScheduleType = "OneTime" | "Recurring";
+export type RecurrenceRule = "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY";
 
 export interface System {
   id: number;
@@ -46,7 +47,7 @@ export interface ScheduleItem {
   facilitatorName: string;
   scheduleType: ScheduleType;
   durationMinutes: number;
-  recurrenceRule: string | null;
+  recurrenceRule: RecurrenceRule | null;
   isInvited: boolean;
   isEnded: boolean;
   occurrences: ScheduleOccurrence[];

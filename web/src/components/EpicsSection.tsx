@@ -1,6 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api";
-import type { Epic, ScheduleType } from "../api";
+import type { Epic, RecurrenceRule, ScheduleType } from "../api";
+
+const RECURRENCE_LABELS: Record<RecurrenceRule, string> = {
+  DAILY: "יומי",
+  WEEKLY: "שבועי",
+  BIWEEKLY: "דו-שבועי",
+  MONTHLY: "חודשי",
+};
 import { RecurringScheduleTable } from "./RecurringScheduleTable";
 import { OneTimeScheduleTable } from "./OneTimeScheduleTable";
 import { TrashIcon } from "./icons";
@@ -104,7 +111,7 @@ function EpicCard({
   const [facilitatorName, setFacilitatorName] = useState("");
   const [scheduleType, setScheduleType] = useState<ScheduleType>("Recurring");
   const [durationMinutes, setDurationMinutes] = useState(30);
-  const [recurrenceRule, setRecurrenceRule] = useState("WEEKLY");
+  const [recurrenceRule, setRecurrenceRule] = useState<RecurrenceRule>("WEEKLY");
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
@@ -118,7 +125,7 @@ function EpicCard({
         facilitatorName,
         scheduleType,
         durationMinutes,
-        recurrenceRule: scheduleType === "Recurring" ? recurrenceRule || undefined : undefined,
+        recurrenceRule: scheduleType === "Recurring" ? recurrenceRule : undefined,
         isInvited: false,
       } as never);
       setTitle("");
@@ -181,11 +188,13 @@ function EpicCard({
             onChange={(e) => setDurationMinutes(Number(e.target.value))}
           />
           {scheduleType === "Recurring" && (
-            <input
-              placeholder="מחזוריות (למשל WEEKLY)"
-              value={recurrenceRule}
-              onChange={(e) => setRecurrenceRule(e.target.value)}
-            />
+            <select value={recurrenceRule} onChange={(e) => setRecurrenceRule(e.target.value as RecurrenceRule)}>
+              {(Object.keys(RECURRENCE_LABELS) as RecurrenceRule[]).map((rule) => (
+                <option key={rule} value={rule}>
+                  {RECURRENCE_LABELS[rule]}
+                </option>
+              ))}
+            </select>
           )}
           <button type="submit">שמירה</button>
         </form>

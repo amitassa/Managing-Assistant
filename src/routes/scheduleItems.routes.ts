@@ -2,14 +2,13 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { asyncHandler } from "../lib/asyncHandler";
 import {
-  optionalString,
   requireBoolean,
   requireId,
   requireOneOf,
   requirePositiveInt,
   requireString,
 } from "../lib/validate";
-import { SCHEDULE_TYPES } from "../lib/constants";
+import { RECURRENCE_RULES, SCHEDULE_TYPES } from "../lib/constants";
 import { cancelFutureOccurrences, ensureUpcomingOccurrences } from "../services/occurrence.service";
 import { withNotFoundOn404 } from "../lib/prismaErrors";
 
@@ -23,6 +22,11 @@ epicScheduleItemsRouter.post(
   asyncHandler(async (req, res) => {
     const epicId = requireId(req.params.epicId, "מזהה ציר");
     const body = req.body ?? {};
+    const scheduleType = requireOneOf(body.scheduleType, SCHEDULE_TYPES, "סוג הלו\"ז");
+    // Only Recurring items have a recurrence — required and validated for them, ignored
+    // (never stored) for OneTime ones.
+    const recurrenceRule =
+      scheduleType === "Recurring" ? requireOneOf(body.recurrenceRule, RECURRENCE_RULES, "מחזוריות") : undefined;
 
     const item = await withNotFoundOn404(
       () =>
@@ -33,9 +37,9 @@ epicScheduleItemsRouter.post(
             purpose: requireString(body.purpose, "מטרה"),
             ownerName: requireString(body.ownerName, "בראשות"),
             facilitatorName: requireString(body.facilitatorName, "מוביל הדיון"),
-            scheduleType: requireOneOf(body.scheduleType, SCHEDULE_TYPES, "סוג הלו\"ז"),
+            scheduleType,
             durationMinutes: requirePositiveInt(body.durationMinutes, "משך בדקות"),
-            recurrenceRule: optionalString(body.recurrenceRule),
+            recurrenceRule,
             isInvited: body.isInvited === undefined ? false : requireBoolean(body.isInvited, "זומן"),
           },
         }),
