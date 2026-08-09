@@ -46,6 +46,7 @@ export function makeTeam(overrides: Partial<Team> = {}): Team {
   return {
     id: id(),
     name: "צוות בדיקה",
+    systems: [],
     ...overrides,
   };
 }

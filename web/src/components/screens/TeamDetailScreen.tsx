@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../../api";
-import type { ProjectDetail, Team } from "../../api";
+import type { ProjectDetail, System, Team } from "../../api";
 import {
   RECURRENCE_LABELS,
   deadlineState,
@@ -22,6 +22,7 @@ interface Props {
   teamId: number;
   projects: ProjectDetail[];
   teams: Team[];
+  systems: System[];
   weeks: number;
   collapsed: Record<string, boolean>;
   onToggleEpic: (projectId: number, epicName: string) => void;
@@ -34,6 +35,7 @@ export function TeamDetailScreen({
   teamId,
   projects,
   teams,
+  systems,
   weeks,
   collapsed,
   onToggleEpic,
@@ -42,6 +44,8 @@ export function TeamDetailScreen({
   onChange,
 }: Props) {
   const [error, setError] = useState<string | null>(null);
+  const [showSystemPicker, setShowSystemPicker] = useState(false);
+  const [systemChoice, setSystemChoice] = useState("");
 
   const team = teams.find((t) => t.id === teamId);
   const teamProjects = projectsForTeam(projects, teamId);
@@ -75,6 +79,29 @@ export function TeamDetailScreen({
       setError((err as Error).message);
     }
   }
+
+  async function addSystem() {
+    if (!systemChoice) return;
+    try {
+      await api.addTeamSystem(teamId, Number(systemChoice));
+      setSystemChoice("");
+      setShowSystemPicker(false);
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function removeSystem(systemId: number) {
+    try {
+      await api.removeTeamSystem(teamId, systemId);
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  const availableSystems = systems.filter((s) => !team.systems.some((linked) => linked.id === s.id));
 
   // Every axis across every project associated with this team, flattened for one shared
   // section — a project (and so its epics) can appear under more than one team.
@@ -136,6 +163,60 @@ export function TeamDetailScreen({
           מחיקת צוות
         </button>
       </header>
+
+      {/* Purely informational — doesn't affect the KPIs/rollup below, which stay driven
+          only by which projects link to this team via their entities list. */}
+      <section className="ma-card" style={{ padding: "18px 20px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <h3 style={{ fontSize: 15, margin: 0 }}>אחראי על המערכות</h3>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 7, flex: 1 }}>
+            {team.systems.map((s) => (
+              <span
+                key={s.id}
+                className="ma-chip"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--color-neutral-700)" }}
+              >
+                {s.name}
+                <button
+                  onClick={() => removeSystem(s.id)}
+                  title="הסרה"
+                  aria-label={`הסרת אחריות על ${s.name}`}
+                  style={{ border: 0, background: "transparent", color: "var(--color-neutral-500)", cursor: "pointer", padding: 0, fontSize: 13, lineHeight: 1 }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            {team.systems.length === 0 && <span className="ma-muted">הצוות עדיין לא אחראי על אף מערכת.</span>}
+          </div>
+          <button className="ma-link" onClick={() => setShowSystemPicker((v) => !v)}>
+            {showSystemPicker ? "ביטול" : "הוספה"}
+          </button>
+        </div>
+        {showSystemPicker && (
+          <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+            {availableSystems.length === 0 ? (
+              <p className="ma-muted">הצוות כבר אחראי על כל המערכות הקיימות.</p>
+            ) : (
+              <>
+                <select className="ma-select" value={systemChoice} onChange={(e) => setSystemChoice(e.target.value)}>
+                  <option value="" disabled>
+                    בחירת מערכת
+                  </option>
+                  {availableSystems.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <button className="ma-btn" onClick={addSystem} disabled={!systemChoice}>
+                  הוספה
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </section>
 
       <section className="ma-kpis" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16 }}>
         <div className="ma-card" style={{ padding: "22px 22px 20px" }}>

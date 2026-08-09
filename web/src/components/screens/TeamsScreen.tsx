@@ -89,6 +89,19 @@ export function TeamsScreen({ projects, teams, onOpenTeam, onChange }: Props) {
                 </span>
                 <h2 style={{ fontSize: 21, flex: 1, minWidth: 0 }}>{team.name}</h2>
               </div>
+              {team.systems.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
+                  {team.systems.map((s) => (
+                    <span
+                      key={s.id}
+                      className="ma-chip"
+                      style={{ fontSize: 11.5, color: "var(--color-neutral-600)" }}
+                    >
+                      אחראי · {s.name}
+                    </span>
+                  ))}
+                </div>
+              )}
               <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
                 <div style={{ flex: 1, background: "var(--color-bg)", borderRadius: 14, padding: "12px 14px" }}>
                   <div className="ma-num" style={{ fontSize: 24, fontWeight: 600 }}>

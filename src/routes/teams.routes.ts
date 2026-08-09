@@ -9,10 +9,12 @@ import { withNotFoundOn404 } from "../lib/prismaErrors";
 // mounted at /api/teams
 export const teamsRouter = Router();
 
+const withSystems = { systems: { orderBy: { name: "asc" as const } } };
+
 teamsRouter.get(
   "/",
   asyncHandler(async (_req, res) => {
-    const teams = await prisma.team.findMany({ orderBy: { name: "asc" } });
+    const teams = await prisma.team.findMany({ orderBy: { name: "asc" }, include: withSystems });
     res.json(teams);
   })
 );
@@ -22,7 +24,10 @@ teamsRouter.post(
   asyncHandler(async (req, res) => {
     const body = req.body ?? {};
     try {
-      const team = await prisma.team.create({ data: { name: requireString(body.name, "שם הצוות") } });
+      const team = await prisma.team.create({
+        data: { name: requireString(body.name, "שם הצוות") },
+        include: withSystems,
+      });
       res.status(201).json(team);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -41,5 +46,58 @@ teamsRouter.delete(
     // attached to (see the relation's onDelete in schema.prisma), not just the Team row.
     await withNotFoundOn404(() => prisma.team.delete({ where: { id } }), `צוות עם מזהה ${id} לא נמצא`);
     res.status(204).send();
+  })
+);
+
+// Which systems a team is responsible for — purely informational (see schema.prisma), so
+// this never touches Project/ScheduleItem data, just the plain Team<->System join table.
+teamsRouter.post(
+  "/:id/systems",
+  asyncHandler(async (req, res) => {
+    const teamId = requireId(req.params.id, "מזהה צוות");
+    const systemId = requireId(req.body?.systemId, "מזהה מערכת");
+
+    const [team, system] = await Promise.all([
+      prisma.team.findUnique({ where: { id: teamId } }),
+      prisma.system.findUnique({ where: { id: systemId } }),
+    ]);
+    if (!team) throw new AppError(`צוות עם מזהה ${teamId} לא נמצא`, 404);
+    if (!system) throw new AppError(`מערכת עם מזהה ${systemId} לא נמצאה`, 404);
+
+    // The join table has a compound unique index on (systemId, teamId), so connecting an
+    // already-linked pair would 500 with a raw constraint error instead of a Hebrew 400 —
+    // checked explicitly up front, same reasoning as the duplicate-name checks elsewhere.
+    const alreadyLinked = await prisma.team.findFirst({
+      where: { id: teamId, systems: { some: { id: systemId } } },
+    });
+    if (alreadyLinked) {
+      throw new AppError(`הצוות "${team.name}" כבר אחראי על מערכת "${system.name}"`, 400);
+    }
+
+    const updated = await prisma.team.update({
+      where: { id: teamId },
+      data: { systems: { connect: { id: systemId } } },
+      include: withSystems,
+    });
+    res.status(201).json(updated);
+  })
+);
+
+teamsRouter.delete(
+  "/:id/systems/:systemId",
+  asyncHandler(async (req, res) => {
+    const teamId = requireId(req.params.id, "מזהה צוות");
+    const systemId = requireId(req.params.systemId, "מזהה מערכת");
+
+    const updated = await withNotFoundOn404(
+      () =>
+        prisma.team.update({
+          where: { id: teamId },
+          data: { systems: { disconnect: { id: systemId } } },
+          include: withSystems,
+        }),
+      `צוות עם מזהה ${teamId} לא נמצא`
+    );
+    res.json(updated);
   })
 );

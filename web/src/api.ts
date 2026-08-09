@@ -10,6 +10,9 @@ export interface System {
 export interface Team {
   id: number;
   name: string;
+  // Systems this team is responsible for — purely informational, doesn't affect its
+  // hours/pending/projects rollup (that's still driven only by ProjectEntity links).
+  systems: System[];
 }
 
 export interface Project {
@@ -152,6 +155,10 @@ export const api = {
   createTeam: (name: string) =>
     request<Team>("/api/teams", { method: "POST", body: JSON.stringify({ name }) }),
   deleteTeam: (id: number) => request<void>(`/api/teams/${id}`, { method: "DELETE" }),
+  addTeamSystem: (teamId: number, systemId: number) =>
+    request<Team>(`/api/teams/${teamId}/systems`, { method: "POST", body: JSON.stringify({ systemId }) }),
+  removeTeamSystem: (teamId: number, systemId: number) =>
+    request<Team>(`/api/teams/${teamId}/systems/${systemId}`, { method: "DELETE" }),
 
   listProjects: () => request<Project[]>("/api/projects"),
   // Every project with its full nested epics/scheduleItems/entities — used by screens that

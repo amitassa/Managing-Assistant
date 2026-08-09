@@ -15,6 +15,7 @@ model System {
   name String @unique
 
   projects Project[]
+  teams    Team[]
 }
 
 // A team within the group lead's own group — flat and cross-cutting (not scoped to a
@@ -26,6 +27,11 @@ model Team {
   name String @unique
 
   projectEntities ProjectEntity[]
+  // Which systems this team owns/is responsible for — purely informational (shown on the
+  // team dashboard), many-to-many since a system can have more than one responsible team
+  // and vice versa. Deliberately does not feed into the team's hours/pending/projects
+  // rollup — that stays driven only by ProjectEntity links, per explicit product decision.
+  systems System[]
 }
 
 model Project {

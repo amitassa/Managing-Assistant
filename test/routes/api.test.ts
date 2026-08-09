@@ -542,6 +542,89 @@ describe("DELETE /api/teams/:id", () => {
   });
 });
 
+describe("POST /api/teams/:id/systems", () => {
+  test("links a team to a system it's responsible for", async () => {
+    const team = await createTeam();
+    const system = await createSystem();
+
+    const res = await apiRequest<{ systems: { id: number; name: string }[] }>(
+      server.url(`/api/teams/${team.id}/systems`),
+      { method: "POST", body: JSON.stringify({ systemId: system.id }) }
+    );
+
+    assert.equal(res.status, 201);
+    assert.ok(res.body.systems.some((s) => s.id === system.id));
+
+    const list = await apiRequest<{ id: number; systems: { id: number }[] }[]>(server.url("/api/teams"));
+    const found = list.body.find((t) => t.id === team.id);
+    assert.ok(found!.systems.some((s) => s.id === system.id), "GET /api/teams should include linked systems");
+  });
+
+  test("404s for a non-existent team", async () => {
+    const system = await createSystem();
+    const res = await apiRequest(server.url("/api/teams/999999/systems"), {
+      method: "POST",
+      body: JSON.stringify({ systemId: system.id }),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("404s for a non-existent system", async () => {
+    const team = await createTeam();
+    const res = await apiRequest(server.url(`/api/teams/${team.id}/systems`), {
+      method: "POST",
+      body: JSON.stringify({ systemId: 999999 }),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("rejects linking the same system twice, not a raw constraint error", async () => {
+    const team = await createTeam();
+    const system = await createSystem();
+    await apiRequest(server.url(`/api/teams/${team.id}/systems`), {
+      method: "POST",
+      body: JSON.stringify({ systemId: system.id }),
+    });
+
+    const res = await apiRequest<{ error: string }>(server.url(`/api/teams/${team.id}/systems`), {
+      method: "POST",
+      body: JSON.stringify({ systemId: system.id }),
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /[֐-׿]/);
+  });
+});
+
+describe("DELETE /api/teams/:id/systems/:systemId", () => {
+  test("unlinks a system from a team", async () => {
+    const team = await createTeam();
+    const system = await createSystem();
+    await apiRequest(server.url(`/api/teams/${team.id}/systems`), {
+      method: "POST",
+      body: JSON.stringify({ systemId: system.id }),
+    });
+
+    const res = await apiRequest<{ systems: { id: number }[] }>(
+      server.url(`/api/teams/${team.id}/systems/${system.id}`),
+      { method: "DELETE" }
+    );
+
+    assert.equal(res.status, 200);
+    assert.ok(!res.body.systems.some((s) => s.id === system.id));
+  });
+
+  test("404s for a non-existent team", async () => {
+    const res = await apiRequest(server.url("/api/teams/999999/systems/1"), { method: "DELETE" });
+    assert.equal(res.status, 404);
+  });
+
+  test("is a no-op (not an error) when the system wasn't linked in the first place", async () => {
+    const team = await createTeam();
+    const res = await apiRequest(server.url(`/api/teams/${team.id}/systems/999999`), { method: "DELETE" });
+    assert.equal(res.status, 200);
+  });
+});
+
 describe("GET /api/projects/:id/capacity", () => {
   test("reflects durations from the project's active recurring items", async () => {
     const { epic } = await createProjectWithEpic();

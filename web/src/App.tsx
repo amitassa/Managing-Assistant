@@ -175,6 +175,7 @@ function App() {
             teamId={teamId}
             projects={projects}
             teams={teams}
+            systems={systems}
             weeks={weeks}
             collapsed={collapsed}
             onToggleEpic={toggleEpicCollapsed}
