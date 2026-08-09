@@ -87,7 +87,14 @@ export function TeamsScreen({ projects, teams, onOpenTeam, onChange }: Props) {
                 <span className="ma-avatar" style={{ background: "var(--color-neutral-900)", color: "#fff" }}>
                   {initial(team.name)}
                 </span>
-                <h2 style={{ fontSize: 21, flex: 1, minWidth: 0 }}>{team.name}</h2>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <h2 style={{ fontSize: 21 }}>{team.name}</h2>
+                  {team.leadName && (
+                    <div style={{ fontSize: 12.5, color: "var(--color-neutral-600)", marginTop: 2 }}>
+                      ראש צוות · {team.leadName}
+                    </div>
+                  )}
+                </div>
               </div>
               {team.systems.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
