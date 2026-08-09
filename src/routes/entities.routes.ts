@@ -5,6 +5,7 @@ import { asyncHandler } from "../lib/asyncHandler";
 import { requireId, requireOneOf, requireString } from "../lib/validate";
 import { ENTITY_TYPES } from "../lib/constants";
 import { withNotFoundOn404 } from "../lib/prismaErrors";
+import { requireSectionEdit } from "../services/authorization.service";
 
 async function requireExistingTeam(teamId: number) {
   const team = await prisma.team.findUnique({ where: { id: teamId } });
@@ -20,6 +21,8 @@ projectEntitiesRouter.post(
   "/",
   asyncHandler(async (req, res) => {
     const projectId = requireId(req.params.projectId, "מזהה פרויקט");
+    await requireSectionEdit(req, { kind: "project", id: projectId }, `פרויקט עם מזהה ${projectId} לא נמצא`);
+
     const body = req.body ?? {};
     const entityType = requireOneOf(body.entityType, ENTITY_TYPES, "סוג הגורם");
     const roleInProject = requireString(body.roleInProject, "תפקיד בפרויקט");
@@ -58,6 +61,8 @@ entitiesRouter.delete(
   "/:id",
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id, "מזהה גורם");
+    await requireSectionEdit(req, { kind: "entity", id }, `גורם עם מזהה ${id} לא נמצא`);
+
     await withNotFoundOn404(() => prisma.projectEntity.delete({ where: { id } }), `גורם עם מזהה ${id} לא נמצא`);
     res.status(204).send();
   })

@@ -5,14 +5,24 @@ import { AppError } from "../lib/errors";
 import { asyncHandler } from "../lib/asyncHandler";
 import { requireId, requireString } from "../lib/validate";
 import { withNotFoundOn404 } from "../lib/prismaErrors";
+import {
+  requireSectionEdit,
+  requireSectionEditById,
+  visibleSectionIds,
+} from "../services/authorization.service";
+import { getAuth } from "../middleware/auth";
 
 // mounted at /api/systems
 export const systemsRouter = Router();
 
 systemsRouter.get(
   "/",
-  asyncHandler(async (_req, res) => {
-    const systems = await prisma.system.findMany({ orderBy: { name: "asc" } });
+  asyncHandler(async (req, res) => {
+    const sectionIds = visibleSectionIds(getAuth(req));
+    const systems = await prisma.system.findMany({
+      where: sectionIds === null ? {} : { sectionId: { in: sectionIds } },
+      orderBy: { name: "asc" },
+    });
     res.json(systems);
   })
 );
@@ -23,6 +33,7 @@ systemsRouter.post(
     const body = req.body ?? {};
     const name = requireString(body.name, "שם המערכת");
     const sectionId = requireId(body.sectionId, "מדור");
+    requireSectionEditById(req, sectionId);
 
     try {
       const system = await prisma.system.create({ data: { name, sectionId } });
@@ -46,6 +57,8 @@ systemsRouter.patch(
   "/:id",
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id, "מזהה מערכת");
+    await requireSectionEdit(req, { kind: "system", id }, `מערכת עם מזהה ${id} לא נמצאה`);
+
     const body = req.body ?? {};
     const name = requireString(body.name, "שם המערכת");
 
