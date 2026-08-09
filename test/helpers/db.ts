@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { prisma } from "../../src/lib/prisma";
+import { hashPassword } from "../../src/lib/password";
 
 // Tests run against a real SQLite file, not a mock: several behaviours under test only
 // exist at the DB layer (the ScheduleOccurrence unique constraint that dedupes concurrent
@@ -40,6 +41,35 @@ export async function resetAuthTables(): Promise<void> {
 
 export async function createSection(name = `מדור ${Math.random().toString(36).slice(2, 8)}`) {
   return prisma.section.create({ data: { name } });
+}
+
+interface SeedUserOptions {
+  isAdmin?: boolean;
+  memberships?: { sectionId: number; role: "Manager" | "Viewer" }[];
+}
+
+export async function createUser(
+  username: string,
+  password: string,
+  options: SeedUserOptions = {}
+) {
+  return prisma.user.create({
+    data: {
+      username,
+      passwordHash: await hashPassword(password),
+      isAdmin: options.isAdmin ?? false,
+      memberships: options.memberships ? { create: options.memberships } : undefined,
+    },
+  });
+}
+
+export const TEST_ADMIN = { username: "test-admin", password: "test-admin-password" };
+
+// Created once per test file, in before(). resetDb() preserves User precisely so this survives
+// every beforeEach — re-hashing a password ~120 times would add roughly ten seconds to the run.
+export async function ensureTestAdmin() {
+  const existing = await prisma.user.findUnique({ where: { username: TEST_ADMIN.username } });
+  return existing ?? (await createUser(TEST_ADMIN.username, TEST_ADMIN.password, { isAdmin: true }));
 }
 
 export async function disconnectDb(): Promise<void> {
