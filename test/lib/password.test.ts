@@ -33,8 +33,14 @@ describe("hashPassword / verifyPassword", () => {
   test("rejects a tampered hash", async () => {
     const stored = await hashPassword("סיסמה");
     const parts = stored.split("$");
-    // Flip the last character of the hash segment.
-    parts[5] = parts[5].slice(0, -1) + (parts[5].endsWith("A") ? "B" : "A");
+    // Flip a byte and re-encode, rather than flipping a base64 character: the final character
+    // of a padded base64 string carries redundant bits, so changing it decodes to the same
+    // bytes often enough to make that version of this test flaky (~1 run in 6).
+    const bytes = Buffer.from(parts[5], "base64");
+    bytes[0] ^= 0xff;
+    parts[5] = bytes.toString("base64");
+
+    assert.notEqual(parts[5], stored.split("$")[5], "the tamper must actually change the hash");
     assert.equal(await verifyPassword("סיסמה", parts.join("$")), false);
   });
 
