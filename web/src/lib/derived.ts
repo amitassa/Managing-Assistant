@@ -12,6 +12,7 @@ import type {
   RecurrenceRule,
   ScheduleItem,
   ScheduleOccurrence,
+  Team,
 } from "../api";
 
 export const WEEKLY_CAPACITY_HOURS = 40;
@@ -102,6 +103,24 @@ export function allScheduleItems(projects: ProjectDetail[]): FlatItem[] {
 
 export function pendingItems(projects: ProjectDetail[]): FlatItem[] {
   return allScheduleItems(projects).filter(({ item }) => !item.isInvited && !item.isEnded);
+}
+
+// --- teams ------------------------------------------------------------------
+
+// A project's team membership is expressed via its ProjectEntity rows (entityType "Team"),
+// each pointing at a real Team — so a project can belong to more than one, unlike its single
+// System. Every schedule item under the project automatically counts toward each of these
+// teams; there's no separate per-item assignment.
+export function teamsForProject(project: ProjectDetail): Team[] {
+  const teams: Team[] = [];
+  for (const entity of project.entities) {
+    if (entity.entityType === "Team" && entity.team) teams.push(entity.team);
+  }
+  return teams;
+}
+
+export function projectsForTeam(projects: ProjectDetail[], teamId: number): ProjectDetail[] {
+  return projects.filter((p) => teamsForProject(p).some((t) => t.id === teamId));
 }
 
 // --- deadlines ------------------------------------------------------------------

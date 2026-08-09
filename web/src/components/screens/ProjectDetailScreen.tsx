@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../../api";
-import type { ProjectDetail } from "../../api";
+import type { ProjectDetail, Team } from "../../api";
 import { deadlineState, formatDate, formatHours, projectHours, projectPending } from "../../lib/derived";
 import { BackArrowIcon } from "../icons";
 import { DeadlineSection } from "../DeadlineSection";
@@ -10,13 +10,14 @@ import { EpicsSection } from "../EpicsSection";
 interface Props {
   projectId: number;
   projects: ProjectDetail[];
+  teams: Team[];
   collapsed: Record<string, boolean>;
   onToggleEpic: (projectId: number, epicName: string) => void;
   onBack: () => void;
   onChange: () => void;
 }
 
-export function ProjectDetailScreen({ projectId, projects, collapsed, onToggleEpic, onBack, onChange }: Props) {
+export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onToggleEpic, onBack, onChange }: Props) {
   const [editingLink, setEditingLink] = useState(false);
   const [linkDraft, setLinkDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -187,6 +188,7 @@ export function ProjectDetailScreen({ projectId, projects, collapsed, onToggleEp
             title="מדורים וצוותים"
             types={["Team", "Dept"]}
             entities={project.entities}
+            teams={teams}
             emptyLabel="אין עדיין מדורים או צוותים מקושרים לפרויקט זה."
             onChange={onChange}
           />
@@ -196,6 +198,7 @@ export function ProjectDetailScreen({ projectId, projects, collapsed, onToggleEp
             title="לקוחות"
             types={["Client"]}
             entities={project.entities}
+            teams={teams}
             emptyLabel="אין עדיין לקוחות מקושרים לפרויקט זה."
             onChange={onChange}
           />

@@ -14,7 +14,7 @@ export const projectsRouter = Router();
 
 const fullProjectInclude = {
   system: true,
-  entities: true,
+  entities: { include: { team: true } },
   epics: {
     include: {
       scheduleItems: { include: { occurrences: { orderBy: { occurrenceDate: "asc" as const } } } },

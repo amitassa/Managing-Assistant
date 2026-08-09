@@ -22,6 +22,7 @@ export async function resetDb(): Promise<void> {
   await prisma.deadlineHistory.deleteMany();
   await prisma.project.deleteMany();
   await prisma.system.deleteMany();
+  await prisma.team.deleteMany();
 }
 
 export async function disconnectDb(): Promise<void> {

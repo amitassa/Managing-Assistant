@@ -117,7 +117,7 @@ describe("GET /api/projects/full", () => {
     });
     await apiRequest(server.url(`/api/projects/${project.id}/entities`), {
       method: "POST",
-      body: JSON.stringify({ name: "צוות א", roleInProject: "פיתוח", entityType: "Team" }),
+      body: JSON.stringify({ name: "מדור א", roleInProject: "פיתוח", entityType: "Dept" }),
     });
 
     const res = await apiRequest<
@@ -209,7 +209,7 @@ describe("nested creates with a missing parent (P2003 -> 404, not 500)", () => {
   test("POST entity under a non-existent project", async () => {
     const res = await apiRequest<{ error: string }>(server.url("/api/projects/999999/entities"), {
       method: "POST",
-      body: JSON.stringify({ name: "x", roleInProject: "y", entityType: "Team" }),
+      body: JSON.stringify({ name: "x", roleInProject: "y", entityType: "Dept" }),
     });
     assert.equal(res.status, 404);
   });
@@ -232,16 +232,16 @@ describe("nested creates with a missing parent (P2003 -> 404, not 500)", () => {
 });
 
 describe("POST /api/projects/:id/entities", () => {
-  test("creates an entity attached to the project", async () => {
+  test("creates a free-text Dept entity attached to the project", async () => {
     const { project } = await createProjectWithEpic();
     const res = await apiRequest<{ id: number; projectId: number; entityType: string }>(
       server.url(`/api/projects/${project.id}/entities`),
-      { method: "POST", body: JSON.stringify({ name: "צוות א", roleInProject: "פיתוח", entityType: "Team" }) }
+      { method: "POST", body: JSON.stringify({ name: "מדור א", roleInProject: "פיתוח", entityType: "Dept" }) }
     );
 
     assert.equal(res.status, 201);
     assert.equal(res.body.projectId, project.id);
-    assert.equal(res.body.entityType, "Team");
+    assert.equal(res.body.entityType, "Dept");
 
     const detail = await apiRequest<{ entities: { id: number }[] }>(
       server.url(`/api/projects/${project.id}`)
@@ -256,6 +256,39 @@ describe("POST /api/projects/:id/entities", () => {
       body: JSON.stringify({ name: "x", roleInProject: "y", entityType: "Vendor" }),
     });
     assert.equal(res.status, 400);
+  });
+
+  test("links a Team entity to a real Team object, not a free-text name", async () => {
+    const { project } = await createProjectWithEpic();
+    const team = await createTeam("צוות בדיקה");
+
+    const res = await apiRequest<{ entityType: string; teamId: number; team: { name: string } }>(
+      server.url(`/api/projects/${project.id}/entities`),
+      { method: "POST", body: JSON.stringify({ teamId: team.id, roleInProject: "אחראי", entityType: "Team" }) }
+    );
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.teamId, team.id);
+    assert.equal(res.body.team.name, "צוות בדיקה");
+  });
+
+  test("rejects a Team entity with no teamId", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest(server.url(`/api/projects/${project.id}/entities`), {
+      method: "POST",
+      body: JSON.stringify({ roleInProject: "אחראי", entityType: "Team" }),
+    });
+    assert.equal(res.status, 400);
+  });
+
+  test("404s with a Hebrew 'team not found' for a non-existent teamId, not a generic project 404", async () => {
+    const { project } = await createProjectWithEpic();
+    const res = await apiRequest<{ error: string }>(server.url(`/api/projects/${project.id}/entities`), {
+      method: "POST",
+      body: JSON.stringify({ teamId: 999999, roleInProject: "אחראי", entityType: "Team" }),
+    });
+    assert.equal(res.status, 404);
+    assert.match(res.body.error, /צוות/);
   });
 });
 
@@ -451,6 +484,182 @@ describe("PATCH /api/systems/:id", () => {
   });
 });
 
+describe("GET /api/teams", () => {
+  test("lists teams alphabetically", async () => {
+    await createTeam("צוות ג");
+    await createTeam("צוות א");
+    await createTeam("צוות ב");
+
+    const res = await apiRequest<{ name: string }[]>(server.url("/api/teams"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      res.body.map((t) => t.name),
+      ["צוות א", "צוות ב", "צוות ג"]
+    );
+  });
+
+  test("returns an empty array when none exist", async () => {
+    const res = await apiRequest<unknown[]>(server.url("/api/teams"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, []);
+  });
+});
+
+describe("POST /api/teams", () => {
+  test("rejects a duplicate name with a Hebrew 400, not a raw constraint error", async () => {
+    await createTeam("צוות כפול");
+    const res = await apiRequest<{ error: string }>(server.url("/api/teams"), {
+      method: "POST",
+      body: JSON.stringify({ name: "צוות כפול" }),
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /[֐-׿]/);
+  });
+});
+
+describe("PATCH /api/teams/:id/lead", () => {
+  test("sets the team lead", async () => {
+    const team = await createTeam();
+    const res = await apiRequest<{ leadName: string | null }>(server.url(`/api/teams/${team.id}/lead`), {
+      method: "PATCH",
+      body: JSON.stringify({ leadName: "דנה כהן" }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.leadName, "דנה כהן");
+  });
+
+  test("clears the team lead when given an empty string", async () => {
+    const team = await createTeam();
+    await apiRequest(server.url(`/api/teams/${team.id}/lead`), {
+      method: "PATCH",
+      body: JSON.stringify({ leadName: "דנה כהן" }),
+    });
+
+    const res = await apiRequest<{ leadName: string | null }>(server.url(`/api/teams/${team.id}/lead`), {
+      method: "PATCH",
+      body: JSON.stringify({ leadName: "" }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.leadName, null);
+  });
+
+  test("404s for a non-existent team", async () => {
+    const res = await apiRequest(server.url("/api/teams/999999/lead"), {
+      method: "PATCH",
+      body: JSON.stringify({ leadName: "דנה כהן" }),
+    });
+    assert.equal(res.status, 404);
+  });
+});
+
+describe("DELETE /api/teams/:id", () => {
+  test("404s for a non-existent team", async () => {
+    const res = await apiRequest(server.url("/api/teams/999999"), { method: "DELETE" });
+    assert.equal(res.status, 404);
+  });
+
+  test("removes the team and cascades to its ProjectEntity links", async () => {
+    const { project } = await createProjectWithEpic();
+    const team = await createTeam();
+    const entity = await apiRequest<{ id: number }>(server.url(`/api/projects/${project.id}/entities`), {
+      method: "POST",
+      body: JSON.stringify({ teamId: team.id, roleInProject: "אחראי", entityType: "Team" }),
+    });
+
+    const res = await apiRequest(server.url(`/api/teams/${team.id}`), { method: "DELETE" });
+    assert.equal(res.status, 204);
+
+    const detail = await apiRequest<{ entities: { id: number }[] }>(server.url(`/api/projects/${project.id}`));
+    assert.ok(
+      !detail.body.entities.some((e) => e.id === entity.body.id),
+      "deleting the team should also remove its ProjectEntity link, not just the Team row"
+    );
+  });
+});
+
+describe("POST /api/teams/:id/systems", () => {
+  test("links a team to a system it's responsible for", async () => {
+    const team = await createTeam();
+    const system = await createSystem();
+
+    const res = await apiRequest<{ systems: { id: number; name: string }[] }>(
+      server.url(`/api/teams/${team.id}/systems`),
+      { method: "POST", body: JSON.stringify({ systemId: system.id }) }
+    );
+
+    assert.equal(res.status, 201);
+    assert.ok(res.body.systems.some((s) => s.id === system.id));
+
+    const list = await apiRequest<{ id: number; systems: { id: number }[] }[]>(server.url("/api/teams"));
+    const found = list.body.find((t) => t.id === team.id);
+    assert.ok(found!.systems.some((s) => s.id === system.id), "GET /api/teams should include linked systems");
+  });
+
+  test("404s for a non-existent team", async () => {
+    const system = await createSystem();
+    const res = await apiRequest(server.url("/api/teams/999999/systems"), {
+      method: "POST",
+      body: JSON.stringify({ systemId: system.id }),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("404s for a non-existent system", async () => {
+    const team = await createTeam();
+    const res = await apiRequest(server.url(`/api/teams/${team.id}/systems`), {
+      method: "POST",
+      body: JSON.stringify({ systemId: 999999 }),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("rejects linking the same system twice, not a raw constraint error", async () => {
+    const team = await createTeam();
+    const system = await createSystem();
+    await apiRequest(server.url(`/api/teams/${team.id}/systems`), {
+      method: "POST",
+      body: JSON.stringify({ systemId: system.id }),
+    });
+
+    const res = await apiRequest<{ error: string }>(server.url(`/api/teams/${team.id}/systems`), {
+      method: "POST",
+      body: JSON.stringify({ systemId: system.id }),
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /[֐-׿]/);
+  });
+});
+
+describe("DELETE /api/teams/:id/systems/:systemId", () => {
+  test("unlinks a system from a team", async () => {
+    const team = await createTeam();
+    const system = await createSystem();
+    await apiRequest(server.url(`/api/teams/${team.id}/systems`), {
+      method: "POST",
+      body: JSON.stringify({ systemId: system.id }),
+    });
+
+    const res = await apiRequest<{ systems: { id: number }[] }>(
+      server.url(`/api/teams/${team.id}/systems/${system.id}`),
+      { method: "DELETE" }
+    );
+
+    assert.equal(res.status, 200);
+    assert.ok(!res.body.systems.some((s) => s.id === system.id));
+  });
+
+  test("404s for a non-existent team", async () => {
+    const res = await apiRequest(server.url("/api/teams/999999/systems/1"), { method: "DELETE" });
+    assert.equal(res.status, 404);
+  });
+
+  test("is a no-op (not an error) when the system wasn't linked in the first place", async () => {
+    const team = await createTeam();
+    const res = await apiRequest(server.url(`/api/teams/${team.id}/systems/999999`), { method: "DELETE" });
+    assert.equal(res.status, 200);
+  });
+});
+
 describe("GET /api/projects/:id/capacity", () => {
   test("reflects durations from the project's active recurring items", async () => {
     const { epic } = await createProjectWithEpic();
@@ -471,6 +680,15 @@ describe("GET /api/projects/:id/capacity", () => {
 
 async function createSystem(name = `מערכת ${Math.random().toString(36).slice(2, 8)}`) {
   const res = await apiRequest<{ id: number; name: string }>(server.url("/api/systems"), {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  assert.equal(res.status, 201, `fixture setup failed: ${JSON.stringify(res.body)}`);
+  return res.body;
+}
+
+async function createTeam(name = `צוות ${Math.random().toString(36).slice(2, 8)}`) {
+  const res = await apiRequest<{ id: number; name: string }>(server.url("/api/teams"), {
     method: "POST",
     body: JSON.stringify({ name }),
   });
