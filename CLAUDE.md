@@ -54,6 +54,8 @@ src/lib/validate.ts     -> requireString/requireOneOf/requirePositiveInt/require
                            request-body validators, all throwing Hebrew AppErrors on bad input.
 src/lib/constants.ts    -> ENTITY_TYPES / SCHEDULE_TYPES — the allowed values for the string-typed "enum"
                            columns (see below), used by both routes (validation) and the frontend (selects).
+src/lib/dbBootstrap.ts  -> ensureDatabaseReady(), called once from server.ts before app.listen() — see
+                           the DB_MODE note below.
 src/services/*.service.ts -> business logic, one module per domain concern
 src/routes/*.routes.ts   -> Express routers, one per resource; nested resources (entities/epics/schedule
                             items) take their parent id from the URL and are mounted twice in api.router.ts
@@ -67,8 +69,9 @@ src/app.ts               -> the Express app itself (no listener): JSON body pars
                             header, then (if `web/dist` exists) static-serves the built frontend with
                             an SPA catch-all, then the error-handling middleware. Exported unbound so
                             tests can attach it to an ephemeral port (see Testing below).
-src/server.ts            -> imports app, calls app.listen(), handles SIGINT. Nothing else — keep it
-                            that way so app.ts stays testable without starting a real server.
+src/server.ts            -> imports app, calls ensureDatabaseReady() then app.listen(), handles SIGINT.
+                            Nothing else — keep it that way so app.ts stays testable without starting
+                            a real server.
 web/                      -> React + Vite + TypeScript, no router library (single App.tsx holds
                             list-vs-detail state). web/src/api.ts is the one place that knows the REST
                             shape — components never call fetch() directly.
@@ -103,6 +106,15 @@ are excluded from `capacity.service.ts`'s weekly-hours math and sorted to the bo
 SQLite has no native Prisma enum support, so `ProjectEntity.entityType` (`Team`/`Dept`/`Client`) and
 `ScheduleItem.scheduleType` (`OneTime`/`Recurring`) are plain `String` columns, not Prisma enums — the allowed
 values live in `src/lib/constants.ts` and are validated at the route layer (`requireOneOf`), not the schema.
+
+**The `DB_MODE` env var (`local` default, or `managed`) controls what `ensureDatabaseReady()` does on
+boot.** `local` auto-creates and seeds a missing SQLite file so a fresh clone works with just `npm run dev`
+(scope is narrow — it only acts when the DB file is entirely missing; an existing-but-outdated DB is still a
+manual `npx prisma migrate dev`). `managed` only runs migrations against an already-provisioned database and
+never seeds, matching how a real managed/Kubernetes environment provisions the DB externally. Both modes still
+run against the same SQLite datasource today — Prisma's `datasource provider` must be a literal string, not
+env-driven, so `DB_MODE=managed` is groundwork for the future one-time manual cutover mentioned above, not a
+live way to reach Postgres yet.
 
 Deletes on `/api/epics/:id`, `/api/entities/:id`, `/api/schedule-items/:id` catch Prisma's `P2025` (record not
 found) and rethrow as a Hebrew 404 `AppError` — follow that pattern for any new delete route rather than
