@@ -113,6 +113,19 @@ export async function ensureUpcomingOccurrencesForProject(projectId: number): Pr
   await insertOccurrences(items.flatMap((item) => planMissingOccurrences(item, today)));
 }
 
+// Same as ensureUpcomingOccurrencesForProject, but across every project in one read + one
+// write — used by GET /api/projects/full, which (unlike GET /api/projects/:id) needs every
+// project's occurrences current at once rather than just one.
+export async function ensureUpcomingOccurrencesForAllProjects(): Promise<void> {
+  const items = await prisma.scheduleItem.findMany({
+    where: { scheduleType: "Recurring", isEnded: false },
+    include: { occurrences: true },
+  });
+
+  const today = startOfToday();
+  await insertOccurrences(items.flatMap((item) => planMissingOccurrences(item, today)));
+}
+
 // Called when a series is marked as ended: upcoming occurrences no longer make sense, but
 // past ones stay as history.
 export async function cancelFutureOccurrences(scheduleItemId: number): Promise<void> {
