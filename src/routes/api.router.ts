@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { authRouter } from "./auth.routes";
 import { projectsRouter } from "./projects.routes";
 import { projectEntitiesRouter, entitiesRouter } from "./entities.routes";
 import { projectEpicsRouter, epicsRouter } from "./epics.routes";
@@ -7,6 +8,10 @@ import { systemsRouter } from "./systems.routes";
 import { teamsRouter } from "./teams.routes";
 
 export const apiRouter = Router();
+
+// Public: login and logout must be reachable without a session. Everything mounted after this
+// will sit behind a router-wide requireAuth.
+apiRouter.use("/auth", authRouter);
 
 apiRouter.use("/projects/:projectId/entities", projectEntitiesRouter);
 apiRouter.use("/projects/:projectId/epics", projectEpicsRouter);

@@ -30,6 +30,9 @@ export async function startTestServer(): Promise<TestServer> {
 export interface ApiResponse<T> {
   status: number;
   contentType: string | null;
+  // Exposed for the auth tests, which assert on Set-Cookie and feed the value back as a
+  // Cookie header on the next request.
+  headers: Headers;
   body: T;
 }
 
@@ -47,6 +50,7 @@ export async function apiRequest<T = unknown>(
   return {
     status: res.status,
     contentType,
+    headers: res.headers,
     body: (text ? JSON.parse(text) : undefined) as T,
   };
 }

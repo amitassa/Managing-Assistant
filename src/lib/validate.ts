@@ -59,6 +59,14 @@ export function requireBoolean(value: unknown, fieldNameHebrew: string): boolean
   return value;
 }
 
+export function requireMinLength(value: unknown, min: number, fieldNameHebrew: string): string {
+  const s = requireString(value, fieldNameHebrew);
+  if (s.length < min) {
+    throw new AppError(`השדה "${fieldNameHebrew}" חייב להכיל לפחות ${min} תווים`, 400);
+  }
+  return s;
+}
+
 export function requireId(value: unknown, fieldNameHebrew: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0) {
