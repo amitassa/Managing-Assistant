@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api";
 import type { EntityType, ProjectEntity } from "../api";
+import { initial } from "../lib/derived";
 import { TrashIcon } from "./icons";
 
 const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
@@ -52,25 +53,28 @@ export function EntitiesSection({ projectId, title, types, entities, emptyLabel,
   }
 
   return (
-    <section className="card">
-      <div className="section-header">
-        <h2>{title}</h2>
-        <button onClick={() => setShowForm((s) => !s)}>{showForm ? "ביטול" : "הוספה"}</button>
+    <div className="ma-card" style={{ padding: "22px 22px 18px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+        <h3 style={{ fontSize: 16, flex: 1 }}>{title}</h3>
+        <button className="ma-link" onClick={() => setShowForm((s) => !s)}>
+          {showForm ? "ביטול" : "הוספה"}
+        </button>
       </div>
 
-      {error && <p className="error">{error}</p>}
+      {error && <p className="ma-error">{error}</p>}
 
       {showForm && (
-        <form onSubmit={handleSubmit} className="inline-form">
-          <input placeholder="שם" required value={name} onChange={(e) => setName(e.target.value)} />
+        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+          <input className="ma-input" placeholder="שם" required value={name} onChange={(e) => setName(e.target.value)} />
           <input
+            className="ma-input"
             placeholder="תפקיד בפרויקט"
             required
             value={roleInProject}
             onChange={(e) => setRoleInProject(e.target.value)}
           />
           {types.length > 1 && (
-            <select value={entityType} onChange={(e) => setEntityType(e.target.value as EntityType)}>
+            <select className="ma-select" value={entityType} onChange={(e) => setEntityType(e.target.value as EntityType)}>
               {types.map((t) => (
                 <option key={t} value={t}>
                   {ENTITY_TYPE_LABELS[t]}
@@ -78,28 +82,41 @@ export function EntitiesSection({ projectId, title, types, entities, emptyLabel,
               ))}
             </select>
           )}
-          <button type="submit">שמירה</button>
+          <button type="submit" className="ma-btn">
+            שמירה
+          </button>
         </form>
       )}
 
       {filtered.length === 0 ? (
-        <p className="muted">{emptyLabel}</p>
+        <p className="ma-muted">{emptyLabel}</p>
       ) : (
-        <ul className="list">
-          {filtered.map((e) => (
-            <li key={e.id}>
-              <span>
-                {e.name} — {e.roleInProject}
-                {types.length > 1 ? ` (${ENTITY_TYPE_LABELS[e.entityType]})` : ""}
+        filtered.map((e) => (
+          <div
+            key={e.id}
+            style={{ padding: "10px 0", borderTop: "1px solid var(--color-neutral-200)", fontSize: 13, display: "flex", gap: 10, alignItems: "center" }}
+          >
+            <span className="ma-avatar" style={{ width: 30, height: 30, fontSize: 13 }}>
+              {initial(e.name)}
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <strong>{e.name}</strong>
+              <span style={{ display: "block", color: "var(--color-neutral-600)" }}>{e.roleInProject}</span>
+            </span>
+            {types.length > 1 && (
+              <span className="ma-pill" style={{ background: "var(--color-neutral-200)", color: "var(--color-neutral-700)" }}>
+                {ENTITY_TYPE_LABELS[e.entityType]}
               </span>
-              <button className="link-button danger" onClick={() => handleDelete(e.id)}>
-                <TrashIcon />
-                מחיקה
-              </button>
-            </li>
-          ))}
-        </ul>
+            )}
+            {/* Not shown in the handoff's static markup (only a header-level "הוספה" is
+                specified) — kept as an icon-only button so existing per-row delete isn't
+                silently lost while staying visually minimal. */}
+            <button className="ma-link danger" style={{ padding: 6 }} onClick={() => handleDelete(e.id)} title="מחיקה" aria-label="מחיקה">
+              <TrashIcon />
+            </button>
+          </div>
+        ))
       )}
-    </section>
+    </div>
   );
 }

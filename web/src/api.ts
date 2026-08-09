@@ -136,12 +136,22 @@ export const api = {
   listSystems: () => request<System[]>("/api/systems"),
   createSystem: (name: string) =>
     request<System>("/api/systems", { method: "POST", body: JSON.stringify({ name }) }),
+  renameSystem: (id: number, name: string) =>
+    request<System>(`/api/systems/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
 
   listProjects: () => request<Project[]>("/api/projects"),
+  // Every project with its full nested epics/scheduleItems/entities — used by screens that
+  // aggregate across all projects at once (dashboard, systems, invite), as opposed to
+  // getProject below which is scoped to one project.
+  listProjectsFull: () => request<ProjectDetail[]>("/api/projects/full"),
   getProject: (id: number) => request<ProjectDetail>(`/api/projects/${id}`),
   createProject: (
     data: Omit<Project, "id" | "system" | "currentDeadline" | "createdAt" | "updatedAt">
   ) => request<Project>("/api/projects", { method: "POST", body: JSON.stringify(data) }),
+  updateProject: (
+    id: number,
+    data: Omit<Project, "id" | "system" | "currentDeadline" | "createdAt" | "updatedAt">
+  ) => request<Project>(`/api/projects/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   updateDeadline: (id: number, data: { newDeadline: string; reason: string }) =>
     request<Project>(`/api/projects/${id}/deadline`, { method: "POST", body: JSON.stringify(data) }),
   getCapacity: (id: number) => request<CapacityReport>(`/api/projects/${id}/capacity`),

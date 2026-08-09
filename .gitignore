@@ -4,3 +4,5 @@ dist/
 *.db
 *.db-journal
 test.db*
+.DS_Store
+design_handoff_group_management/

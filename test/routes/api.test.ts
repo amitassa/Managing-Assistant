@@ -108,6 +108,38 @@ describe("GET /api/projects/:id", () => {
   });
 });
 
+describe("GET /api/projects/full", () => {
+  test("returns every project with epics, schedule items, and entities nested", async () => {
+    const { project, epic } = await createProjectWithEpic();
+    await apiRequest(server.url(`/api/epics/${epic.id}/schedule-items`), {
+      method: "POST",
+      body: JSON.stringify(validScheduleItemBody("Recurring")),
+    });
+    await apiRequest(server.url(`/api/projects/${project.id}/entities`), {
+      method: "POST",
+      body: JSON.stringify({ name: "צוות א", roleInProject: "פיתוח", entityType: "Team" }),
+    });
+
+    const res = await apiRequest<
+      { id: number; entities: unknown[]; epics: { scheduleItems: { occurrences: unknown[] }[] }[] }[]
+    >(server.url("/api/projects/full"));
+
+    assert.equal(res.status, 200);
+    const found = res.body.find((p) => p.id === project.id);
+    assert.ok(found, "created project missing from /full response");
+    assert.equal(found!.entities.length, 1);
+    assert.equal(found!.epics[0].scheduleItems.length, 1);
+    // Occurrence top-up ran even though this Recurring item was never read through GET /:id.
+    assert.equal(found!.epics[0].scheduleItems[0].occurrences.length, 4);
+  });
+
+  test("returns an empty array when no projects exist", async () => {
+    const res = await apiRequest<unknown[]>(server.url("/api/projects/full"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, []);
+  });
+});
+
 describe("PUT /api/projects/:id", () => {
   test("updates the project's fields", async () => {
     const { project } = await createProjectWithEpic();
@@ -151,6 +183,25 @@ describe("PUT /api/projects/:id", () => {
       body: JSON.stringify({ systemId: project.systemId, name: "רק שם" }),
     });
     assert.equal(res.status, 400);
+  });
+
+  // Regression: optionalString maps an empty confluenceUrl to undefined, which Prisma's
+  // update silently skips instead of clearing — the link editor's "save empty to remove it"
+  // behavior would otherwise leave the old link in place forever.
+  test("an empty confluenceUrl clears a previously-set link, not just leaves it untouched", async () => {
+    const system = await createSystem();
+    const created = await apiRequest<{ id: number }>(server.url("/api/projects"), {
+      method: "POST",
+      body: JSON.stringify({ ...validProjectBody(system.id), confluenceUrl: "https://example.com/x" }),
+    });
+
+    const res = await apiRequest<{ confluenceUrl: string | null }>(server.url(`/api/projects/${created.body.id}`), {
+      method: "PUT",
+      body: JSON.stringify({ ...validProjectBody(system.id), confluenceUrl: "" }),
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.confluenceUrl, null);
   });
 });
 
@@ -360,6 +411,40 @@ describe("POST /api/systems", () => {
     const res = await apiRequest<{ error: string }>(server.url("/api/systems"), {
       method: "POST",
       body: JSON.stringify({ name: "מערכת כפולה" }),
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /[֐-׿]/);
+  });
+});
+
+describe("PATCH /api/systems/:id", () => {
+  test("renames the system", async () => {
+    const system = await createSystem("שם ישן");
+    const res = await apiRequest<{ id: number; name: string }>(server.url(`/api/systems/${system.id}`), {
+      method: "PATCH",
+      body: JSON.stringify({ name: "שם חדש" }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.name, "שם חדש");
+
+    const list = await apiRequest<{ name: string }[]>(server.url("/api/systems"));
+    assert.ok(list.body.some((s) => s.name === "שם חדש"));
+  });
+
+  test("404s for a non-existent system", async () => {
+    const res = await apiRequest(server.url("/api/systems/999999"), {
+      method: "PATCH",
+      body: JSON.stringify({ name: "שם כלשהו" }),
+    });
+    assert.equal(res.status, 404);
+  });
+
+  test("rejects a rename to a name already used by another system", async () => {
+    await createSystem("קיימת כבר");
+    const system = await createSystem("להחליף");
+    const res = await apiRequest<{ error: string }>(server.url(`/api/systems/${system.id}`), {
+      method: "PATCH",
+      body: JSON.stringify({ name: "קיימת כבר" }),
     });
     assert.equal(res.status, 400);
     assert.match(res.body.error, /[֐-׿]/);

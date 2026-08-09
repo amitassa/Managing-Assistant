@@ -5,6 +5,7 @@ import {
   UPCOMING_OCCURRENCES_COUNT,
   cancelFutureOccurrences,
   ensureUpcomingOccurrences,
+  ensureUpcomingOccurrencesForAllProjects,
   ensureUpcomingOccurrencesForProject,
 } from "../../src/services/occurrence.service";
 import {
@@ -321,5 +322,34 @@ describe("ensureUpcomingOccurrencesForProject", () => {
     await ensureUpcomingOccurrencesForProject(project.id);
 
     assert.equal((await occurrenceDates(item.id)).length, UPCOMING_OCCURRENCES_COUNT);
+  });
+});
+
+describe("ensureUpcomingOccurrencesForAllProjects", () => {
+  test("tops up active recurring items across every project, not just one", async () => {
+    const projectA = await createProject();
+    const projectB = await createProject();
+    const itemA = await createScheduleItem((await createEpic(projectA.id)).id);
+    const itemB = await createScheduleItem((await createEpic(projectB.id)).id);
+
+    await ensureUpcomingOccurrencesForAllProjects();
+
+    assert.equal((await occurrenceDates(itemA.id)).length, UPCOMING_OCCURRENCES_COUNT);
+    assert.equal((await occurrenceDates(itemB.id)).length, UPCOMING_OCCURRENCES_COUNT);
+  });
+
+  test("leaves ended and one-time items alone", async () => {
+    const project = await createProject();
+    const epic = await createEpic(project.id);
+    const ended = await createScheduleItem(epic.id, { isEnded: true });
+    const oneTime = await createScheduleItem(epic.id, {
+      scheduleType: "OneTime",
+      recurrenceRule: null,
+    });
+
+    await ensureUpcomingOccurrencesForAllProjects();
+
+    assert.equal((await occurrenceDates(ended.id)).length, 0);
+    assert.equal((await occurrenceDates(oneTime.id)).length, 0);
   });
 });
