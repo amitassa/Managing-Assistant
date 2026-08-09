@@ -117,7 +117,7 @@ describe("GET /api/projects/full", () => {
     });
     await apiRequest(server.url(`/api/projects/${project.id}/entities`), {
       method: "POST",
-      body: JSON.stringify({ name: "מדור א", roleInProject: "פיתוח", entityType: "Dept" }),
+      body: JSON.stringify({ name: "מחלקה א", roleInProject: "פיתוח", entityType: "Dept" }),
     });
 
     const res = await apiRequest<
@@ -236,7 +236,7 @@ describe("POST /api/projects/:id/entities", () => {
     const { project } = await createProjectWithEpic();
     const res = await apiRequest<{ id: number; projectId: number; entityType: string }>(
       server.url(`/api/projects/${project.id}/entities`),
-      { method: "POST", body: JSON.stringify({ name: "מדור א", roleInProject: "פיתוח", entityType: "Dept" }) }
+      { method: "POST", body: JSON.stringify({ name: "מחלקה א", roleInProject: "פיתוח", entityType: "Dept" }) }
     );
 
     assert.equal(res.status, 201);

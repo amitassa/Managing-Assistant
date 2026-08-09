@@ -4,9 +4,11 @@ import type { EntityType, ProjectEntity, Team } from "../api";
 import { initial } from "../lib/derived";
 import { TrashIcon } from "./icons";
 
+// "Dept" is an outside department involved in a project — deliberately not "מדור", which is
+// now the org unit that owns systems and teams and scopes permissions (see the Section model).
 const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
   Team: "צוות",
-  Dept: "מדור",
+  Dept: "מחלקה",
   Client: "לקוח",
 };
 

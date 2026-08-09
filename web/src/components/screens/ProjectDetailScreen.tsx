@@ -185,11 +185,11 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
 
           <EntitiesSection
             projectId={project.id}
-            title="מדורים וצוותים"
+            title="מחלקות וצוותים"
             types={["Team", "Dept"]}
             entities={project.entities}
             teams={teams}
-            emptyLabel="אין עדיין מדורים או צוותים מקושרים לפרויקט זה."
+            emptyLabel="אין עדיין מחלקות או צוותים מקושרים לפרויקט זה."
             onChange={onChange}
           />
 

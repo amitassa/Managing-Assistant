@@ -134,7 +134,7 @@ describe("teamsForProject / projectsForTeam", () => {
 
   test("Dept/Client entities are not counted as team membership", () => {
     const project = makeProjectDetail({
-      entities: [makeEntity({ entityType: "Dept", name: "מדור" }), makeEntity({ entityType: "Client", name: "לקוח" })],
+      entities: [makeEntity({ entityType: "Dept", name: "מחלקה" }), makeEntity({ entityType: "Client", name: "לקוח" })],
     });
 
     expect(teamsForProject(project)).toEqual([]);
