@@ -1,11 +1,25 @@
 import { app } from "./app";
 import { prisma } from "./lib/prisma";
+import { ensureDatabaseReady } from "./lib/dbBootstrap";
 
 const port = process.env.PORT ? Number(process.env.PORT) : 3000;
 
-app.listen(port, () => {
-  console.log(`השרת פועל על פורט ${port}`);
-});
+async function main() {
+  // Relies on `prisma` having been imported above, which triggers PrismaClient's own .env
+  // loading (populating process.env.DATABASE_URL) before this reads it.
+  try {
+    await ensureDatabaseReady();
+  } catch (err) {
+    console.error("איתחול מסד הנתונים נכשל, השרת לא יעלה:", err);
+    process.exit(1);
+  }
+
+  app.listen(port, () => {
+    console.log(`השרת פועל על פורט ${port}`);
+  });
+}
+
+main();
 
 process.on("SIGINT", async () => {
   await prisma.$disconnect();
