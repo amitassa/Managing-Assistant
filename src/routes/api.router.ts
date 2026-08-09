@@ -7,6 +7,7 @@ import { projectEpicsRouter, epicsRouter } from "./epics.routes";
 import { epicScheduleItemsRouter, scheduleItemsRouter } from "./scheduleItems.routes";
 import { systemsRouter } from "./systems.routes";
 import { teamsRouter } from "./teams.routes";
+import { sectionsRouter } from "./sections.routes";
 
 export const apiRouter = Router();
 
@@ -31,3 +32,4 @@ apiRouter.use("/entities", entitiesRouter);
 apiRouter.use("/schedule-items", scheduleItemsRouter);
 apiRouter.use("/systems", systemsRouter);
 apiRouter.use("/teams", teamsRouter);
+apiRouter.use("/sections", sectionsRouter);
