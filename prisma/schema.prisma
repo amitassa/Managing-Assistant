@@ -23,8 +23,9 @@ model System {
 // membership is expressed via its ProjectEntity rows (entityType "Team"), each pointing at
 // one Team, so a project can belong to more than one.
 model Team {
-  id   Int    @id @default(autoincrement())
-  name String @unique
+  id       Int     @id @default(autoincrement())
+  name     String  @unique
+  leadName String?
 
   projectEntities ProjectEntity[]
   // Which systems this team owns/is responsible for — purely informational (shown on the

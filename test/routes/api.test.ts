@@ -517,6 +517,41 @@ describe("POST /api/teams", () => {
   });
 });
 
+describe("PATCH /api/teams/:id/lead", () => {
+  test("sets the team lead", async () => {
+    const team = await createTeam();
+    const res = await apiRequest<{ leadName: string | null }>(server.url(`/api/teams/${team.id}/lead`), {
+      method: "PATCH",
+      body: JSON.stringify({ leadName: "דנה כהן" }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.leadName, "דנה כהן");
+  });
+
+  test("clears the team lead when given an empty string", async () => {
+    const team = await createTeam();
+    await apiRequest(server.url(`/api/teams/${team.id}/lead`), {
+      method: "PATCH",
+      body: JSON.stringify({ leadName: "דנה כהן" }),
+    });
+
+    const res = await apiRequest<{ leadName: string | null }>(server.url(`/api/teams/${team.id}/lead`), {
+      method: "PATCH",
+      body: JSON.stringify({ leadName: "" }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.leadName, null);
+  });
+
+  test("404s for a non-existent team", async () => {
+    const res = await apiRequest(server.url("/api/teams/999999/lead"), {
+      method: "PATCH",
+      body: JSON.stringify({ leadName: "דנה כהן" }),
+    });
+    assert.equal(res.status, 404);
+  });
+});
+
 describe("DELETE /api/teams/:id", () => {
   test("404s for a non-existent team", async () => {
     const res = await apiRequest(server.url("/api/teams/999999"), { method: "DELETE" });

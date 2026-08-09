@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { AppError } from "../lib/errors";
 import { asyncHandler } from "../lib/asyncHandler";
-import { requireId, requireString } from "../lib/validate";
+import { optionalString, requireId, requireString } from "../lib/validate";
 import { withNotFoundOn404 } from "../lib/prismaErrors";
 
 // mounted at /api/teams
@@ -35,6 +35,22 @@ teamsRouter.post(
       }
       throw err;
     }
+  })
+);
+
+// Kept as its own single-purpose route (not folded into a general team PATCH) so that once
+// this app has real user accounts, gating it to admins is a one-line middleware addition here
+// rather than a change scattered across a multi-field handler.
+teamsRouter.patch(
+  "/:id/lead",
+  asyncHandler(async (req, res) => {
+    const id = requireId(req.params.id, "מזהה צוות");
+    const leadName = optionalString(req.body?.leadName) ?? null;
+    const team = await withNotFoundOn404(
+      () => prisma.team.update({ where: { id }, data: { leadName } }),
+      `צוות עם מזהה ${id} לא נמצא`
+    );
+    res.json(team);
   })
 );
 

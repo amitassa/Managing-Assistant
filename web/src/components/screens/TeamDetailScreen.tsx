@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { api } from "../../api";
 import type { ProjectDetail, System, Team } from "../../api";
 import {
@@ -14,7 +14,7 @@ import {
   rankColor,
   weeklyHours,
 } from "../../lib/derived";
-import { BackArrowIcon, ChevronIcon } from "../icons";
+import { BackArrowIcon, ChevronIcon, PencilIcon } from "../icons";
 
 const ACCENT = "var(--color-accent-700)";
 
@@ -46,6 +46,8 @@ export function TeamDetailScreen({
   const [error, setError] = useState<string | null>(null);
   const [showSystemPicker, setShowSystemPicker] = useState(false);
   const [systemChoice, setSystemChoice] = useState("");
+  const [editingLead, setEditingLead] = useState(false);
+  const [leadDraft, setLeadDraft] = useState("");
 
   const team = teams.find((t) => t.id === teamId);
   const teamProjects = projectsForTeam(projects, teamId);
@@ -75,6 +77,18 @@ export function TeamDetailScreen({
       await api.deleteTeam(teamId);
       onChange();
       onBack();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function saveLead(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.updateTeamLead(teamId, leadDraft);
+      setEditingLead(false);
+      onChange();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -158,6 +172,40 @@ export function TeamDetailScreen({
           <p style={{ margin: "2px 0 0", fontSize: 15, color: "var(--color-neutral-600)" }}>
             {teamProjects.length} פרויקטים משויכים
           </p>
+          <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 14, color: "var(--color-neutral-700)" }}>
+              ראש צוות: <strong>{team.leadName ?? "לא הוגדר"}</strong>
+            </span>
+            <button
+              className="ma-link"
+              onClick={() => {
+                setEditingLead((v) => !v);
+                setLeadDraft(team.leadName ?? "");
+              }}
+              title="עריכת ראש צוות"
+              aria-label="עריכת ראש צוות"
+              style={{ padding: 4 }}
+            >
+              <PencilIcon />
+            </button>
+          </div>
+          {editingLead && (
+            <form onSubmit={saveLead} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+              <input
+                className="ma-input"
+                style={{ flex: 1, minWidth: 160, maxWidth: 260 }}
+                placeholder="שם ראש הצוות"
+                value={leadDraft}
+                onChange={(e) => setLeadDraft(e.target.value)}
+              />
+              <button type="submit" className="ma-btn">
+                שמירה
+              </button>
+              <button type="button" className="ma-link" onClick={() => setEditingLead(false)}>
+                ביטול
+              </button>
+            </form>
+          )}
         </div>
         <button className="ma-link danger" onClick={handleDeleteTeam}>
           מחיקת צוות

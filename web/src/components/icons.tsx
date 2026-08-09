@@ -47,6 +47,20 @@ export function PlayIcon() {
   );
 }
 
+export function PencilIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 // Substitutes for the design handoff's "→" text glyph on back-links, per its explicit
 // instruction to use real icons where this codebase has an icon set.
 export function BackArrowIcon() {
