@@ -1,16 +1,23 @@
 import { test, describe, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { apiRequest, startTestServer, type TestServer } from "../helpers/server";
-import { createEpic, createProject, disconnectDb, migrateTestDb, resetDb } from "../helpers/db";
+import { createEpic, createProject, createSection, disconnectDb, migrateTestDb, resetDb } from "../helpers/db";
 
 let server: TestServer;
+// Every system and team belongs to a section, and resetDb wipes sections, so each test gets a
+// fresh one. Shared by all the fixtures below so systems and teams land in the same section —
+// which is what the cross-section link rules expect.
+let sectionId: number;
 
 before(async () => {
   migrateTestDb();
   server = await startTestServer();
 });
 
-beforeEach(resetDb);
+beforeEach(async () => {
+  await resetDb();
+  sectionId = (await createSection()).id;
+});
 
 after(async () => {
   await server.close();
@@ -681,7 +688,7 @@ describe("GET /api/projects/:id/capacity", () => {
 async function createSystem(name = `מערכת ${Math.random().toString(36).slice(2, 8)}`) {
   const res = await apiRequest<{ id: number; name: string }>(server.url("/api/systems"), {
     method: "POST",
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, sectionId }),
   });
   assert.equal(res.status, 201, `fixture setup failed: ${JSON.stringify(res.body)}`);
   return res.body;
@@ -690,7 +697,7 @@ async function createSystem(name = `מערכת ${Math.random().toString(36).slic
 async function createTeam(name = `צוות ${Math.random().toString(36).slice(2, 8)}`) {
   const res = await apiRequest<{ id: number; name: string }>(server.url("/api/teams"), {
     method: "POST",
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, sectionId }),
   });
   assert.equal(res.status, 201, `fixture setup failed: ${JSON.stringify(res.body)}`);
   return res.body;
@@ -724,7 +731,7 @@ function validScheduleItemBody(scheduleType: "OneTime" | "Recurring") {
 // Goes through the DB helpers directly (not the API) purely for setup speed/brevity — the
 // routes under test are the ones exercised in each `test()` body, not these fixtures.
 async function createProjectWithEpic() {
-  const project = await createProject();
+  const project = await createProject({ sectionId });
   const epic = await createEpic(project.id);
   return { project, epic };
 }

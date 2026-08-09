@@ -12,8 +12,13 @@ export function migrateTestDb(): void {
   });
 }
 
-// Wipes every table between tests. Order matters: children before parents, since SQLite
-// enforces the foreign keys.
+// Wipes every table between tests EXCEPT User. Order matters: children before parents, since
+// SQLite enforces the foreign keys.
+//
+// User survives on purpose. Once routes require a session, each test file logs in once in
+// before() and reuses the cookie; wiping User here would break that cookie's userId lookup on
+// every beforeEach, and re-seeding a user per test would pay scrypt's ~80ms roughly 120 times.
+// Tests that genuinely need a clean user table call resetAuthTables() themselves.
 export async function resetDb(): Promise<void> {
   await prisma.scheduleOccurrence.deleteMany();
   await prisma.scheduleItem.deleteMany();
@@ -23,6 +28,18 @@ export async function resetDb(): Promise<void> {
   await prisma.project.deleteMany();
   await prisma.system.deleteMany();
   await prisma.team.deleteMany();
+  await prisma.sectionMembership.deleteMany();
+  await prisma.section.deleteMany();
+}
+
+// The full wipe, User included. Only for tests that assert on user management itself.
+export async function resetAuthTables(): Promise<void> {
+  await resetDb();
+  await prisma.user.deleteMany();
+}
+
+export async function createSection(name = `מדור ${Math.random().toString(36).slice(2, 8)}`) {
+  return prisma.section.create({ data: { name } });
 }
 
 export async function disconnectDb(): Promise<void> {
@@ -32,13 +49,18 @@ export async function disconnectDb(): Promise<void> {
 interface SeedProjectOptions {
   systemName?: string;
   currentDeadline?: Date | null;
+  sectionId?: number;
 }
 
-// Minimal valid Project + its required System — most tests only care about one or two
-// fields, so the rest are filled with fixed placeholder values.
+// Minimal valid Project + its required System and Section — most tests only care about one or
+// two fields, so the rest are filled with fixed placeholder values.
 export async function createProject(options: SeedProjectOptions = {}) {
+  const sectionId = options.sectionId ?? (await createSection()).id;
   const system = await prisma.system.create({
-    data: { name: options.systemName ?? `מערכת ${Math.random().toString(36).slice(2, 8)}` },
+    data: {
+      name: options.systemName ?? `מערכת ${Math.random().toString(36).slice(2, 8)}`,
+      sectionId,
+    },
   });
 
   return prisma.project.create({

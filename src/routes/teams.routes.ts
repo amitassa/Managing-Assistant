@@ -23,15 +23,24 @@ teamsRouter.post(
   "/",
   asyncHandler(async (req, res) => {
     const body = req.body ?? {};
+    const name = requireString(body.name, "שם הצוות");
+    const sectionId = requireId(body.sectionId, "מדור");
+
     try {
       const team = await prisma.team.create({
-        data: { name: requireString(body.name, "שם הצוות") },
+        data: { name, sectionId },
         include: withSystems,
       });
       res.status(201).json(team);
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-        throw new AppError(`צוות בשם "${body.name}" כבר קיים`, 400);
+      if (err instanceof Prisma.PrismaClientKnownRequestError) {
+        if (err.code === "P2002") {
+          throw new AppError(`צוות בשם "${name}" כבר קיים`, 400);
+        }
+        // sectionId is the only FK on this insert, so P2003 can only mean the section is gone.
+        if (err.code === "P2003") {
+          throw new AppError(`מדור עם מזהה ${sectionId} לא נמצא`, 404);
+        }
       }
       throw err;
     }

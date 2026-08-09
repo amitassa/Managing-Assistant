@@ -7,13 +7,62 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// SQLite has no native enum support in Prisma, so EntityType ("Team" | "Dept" | "Client")
-// and ScheduleType ("OneTime" | "Recurring") are plain strings, validated at the service layer.
+// SQLite has no native enum support in Prisma, so EntityType ("Team" | "Dept" | "Client"),
+// ScheduleType ("OneTime" | "Recurring") and SectionMembership.role ("Manager" | "Viewer")
+// are plain strings, validated at the service layer.
 
-model System {
+// A מדור — the org unit that owns systems and teams, and the only unit permissions are
+// scoped to. Not to be confused with ProjectEntity's "Dept" (מחלקה), which is an outside
+// department involved in a project and has no bearing on access.
+model Section {
   id   Int    @id @default(autoincrement())
   name String @unique
 
+  systems     System[]
+  teams       Team[]
+  memberships SectionMembership[]
+}
+
+model User {
+  id Int @id @default(autoincrement())
+
+  username String @unique
+  // Self-describing PHC-style string: "scrypt$N$r$p$<saltB64>$<hashB64>". The salt and cost
+  // parameters travel with the hash, so raising the cost later is a code change with no
+  // migration and old hashes keep verifying. See src/lib/password.ts.
+  passwordHash String
+  // The global role space is exactly {admin, not-admin} — every other role is per-section,
+  // so this is a flag rather than a role column.
+  isAdmin   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  memberships SectionMembership[]
+}
+
+// A per-section grant. Global admins are NOT rows here — authorization short-circuits on
+// User.isAdmin before ever consulting this table.
+model SectionMembership {
+  id        Int    @id @default(autoincrement())
+  userId    Int
+  sectionId Int
+  role      String
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sectionId])
+}
+
+model System {
+  id        Int    @id @default(autoincrement())
+  name      String @unique
+  sectionId Int
+
+  // Required, so Project -> System -> Section is a total function: every project, epic,
+  // schedule item, entity and deadline-history row inherits its section through this one
+  // edge. Deliberately not denormalised down onto Project — PUT /api/projects/:id can change
+  // systemId, so a second column would drift.
+  section  Section   @relation(fields: [sectionId], references: [id])
   projects Project[]
   teams    Team[]
 }
@@ -23,10 +72,14 @@ model System {
 // membership is expressed via its ProjectEntity rows (entityType "Team"), each pointing at
 // one Team, so a project can belong to more than one.
 model Team {
-  id       Int     @id @default(autoincrement())
-  name     String  @unique
-  leadName String?
+  id        Int     @id @default(autoincrement())
+  name      String  @unique
+  leadName  String?
+  sectionId Int
 
+  // A team is flat and not scoped to a System, so unlike Project it has no inherited path to
+  // a Section and needs its own column.
+  section         Section         @relation(fields: [sectionId], references: [id])
   projectEntities ProjectEntity[]
   // Which systems this team owns/is responsible for — purely informational (shown on the
   // team dashboard), many-to-many since a system can have more than one responsible team

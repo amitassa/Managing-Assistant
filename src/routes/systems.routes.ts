@@ -21,14 +21,21 @@ systemsRouter.post(
   "/",
   asyncHandler(async (req, res) => {
     const body = req.body ?? {};
+    const name = requireString(body.name, "שם המערכת");
+    const sectionId = requireId(body.sectionId, "מדור");
+
     try {
-      const system = await prisma.system.create({
-        data: { name: requireString(body.name, "שם המערכת") },
-      });
+      const system = await prisma.system.create({ data: { name, sectionId } });
       res.status(201).json(system);
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-        throw new AppError(`מערכת בשם "${body.name}" כבר קיימת`, 400);
+      if (err instanceof Prisma.PrismaClientKnownRequestError) {
+        if (err.code === "P2002") {
+          throw new AppError(`מערכת בשם "${name}" כבר קיימת`, 400);
+        }
+        // sectionId is the only FK on this insert, so P2003 can only mean the section is gone.
+        if (err.code === "P2003") {
+          throw new AppError(`מדור עם מזהה ${sectionId} לא נמצא`, 404);
+        }
       }
       throw err;
     }
