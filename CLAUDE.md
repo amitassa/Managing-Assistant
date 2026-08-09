@@ -111,10 +111,19 @@ values live in `src/lib/constants.ts` and are validated at the route layer (`req
 boot.** `local` auto-creates and seeds a missing SQLite file so a fresh clone works with just `npm run dev`
 (scope is narrow — it only acts when the DB file is entirely missing; an existing-but-outdated DB is still a
 manual `npx prisma migrate dev`). `managed` only runs migrations against an already-provisioned database and
-never seeds, matching how a real managed/Kubernetes environment provisions the DB externally. Both modes still
-run against the same SQLite datasource today — Prisma's `datasource provider` must be a literal string, not
-env-driven, so `DB_MODE=managed` is groundwork for the future one-time manual cutover mentioned above, not a
-live way to reach Postgres yet.
+never seeds, matching how a real managed/Kubernetes environment provisions the DB externally.
+
+**`DB_MODE=managed` is not plug-and-play — do not point it at a real Postgres/MSSQL `DATABASE_URL`
+expecting it to work.** Both modes still run against the same SQLite datasource today; flipping the flag
+alone will fail against another engine, for two concrete reasons: (1) the generated Prisma Client is compiled
+for whatever `datasource provider` is written in `schema.prisma` (currently `"sqlite"`) — that field is a
+literal string, not env-driven, so the client itself can't speak Postgres/MSSQL without being regenerated
+against a different schema; (2) the committed migration SQL is SQLite-specific (e.g. `AUTOINCREMENT`,
+`DATETIME`), which isn't valid syntax on Postgres/MSSQL. Actually reaching a managed engine needs either the
+one-time manual cutover already described above (swap the provider, `prisma generate`, and a fresh
+provider-specific migration history — SQLite support is then dropped), or, if both need to keep working side
+by side, a second schema file + generated client + a client-selection layer kept in sync by hand (Prisma has
+no single-schema multi-provider support) — a real, currently-undesigned feature, not a config flag away.
 
 Deletes on `/api/epics/:id`, `/api/entities/:id`, `/api/schedule-items/:id` catch Prisma's `P2025` (record not
 found) and rethrow as a Hebrew 404 `AppError` — follow that pattern for any new delete route rather than
