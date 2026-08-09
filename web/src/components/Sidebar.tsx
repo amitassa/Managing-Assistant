@@ -14,6 +14,7 @@ interface Props {
   projectsCount: number;
   pendingCount: number;
   systemsCount: number;
+  teamsCount: number;
   dark: boolean;
   onToggleTheme: () => void;
 }
@@ -24,6 +25,7 @@ export function Sidebar({
   projectsCount,
   pendingCount,
   systemsCount,
+  teamsCount,
   dark,
   onToggleTheme,
 }: Props) {
@@ -32,6 +34,7 @@ export function Sidebar({
     { id: "projects", label: "פרויקטים", badge: projectsCount },
     { id: "invite", label: "לזימון", badge: pendingCount, warn: pendingCount > 0 },
     { id: "systems", label: "מערכות", badge: systemsCount },
+    { id: "teams", label: "צוותים", badge: teamsCount },
   ];
 
   const today = new Date().toLocaleDateString("he-IL");

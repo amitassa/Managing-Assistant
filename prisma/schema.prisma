@@ -17,6 +17,17 @@ model System {
   projects Project[]
 }
 
+// A team within the group lead's own group — flat and cross-cutting (not scoped to a
+// System, since one team can work across projects in several systems). A project's team
+// membership is expressed via its ProjectEntity rows (entityType "Team"), each pointing at
+// one Team, so a project can belong to more than one.
+model Team {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  projectEntities ProjectEntity[]
+}
+
 model Project {
   id                  Int      @id @default(autoincrement())
   systemId            Int
@@ -39,13 +50,20 @@ model Project {
 }
 
 model ProjectEntity {
-  id            Int        @id @default(autoincrement())
+  id            Int     @id @default(autoincrement())
   projectId     Int
-  name          String
+  // Required for Dept/Client (free-text, no shared object behind them). Null for Team rows
+  // — those get their identity from `team.name` instead, so a team's name is never
+  // duplicated between here and the Team table.
+  name          String?
   roleInProject String
   entityType    String
+  teamId        Int?
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  // Cascades so deleting a Team also removes its links from every project instead of
+  // leaving orphaned rows — matches this app's existing instant-delete conventions.
+  team    Team?   @relation(fields: [teamId], references: [id], onDelete: Cascade)
 }
 
 model Epic {

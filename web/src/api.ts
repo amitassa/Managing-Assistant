@@ -7,6 +7,11 @@ export interface System {
   name: string;
 }
 
+export interface Team {
+  id: number;
+  name: string;
+}
+
 export interface Project {
   id: number;
   systemId: number;
@@ -27,9 +32,13 @@ export interface Project {
 export interface ProjectEntity {
   id: number;
   projectId: number;
-  name: string;
+  // Free text for Dept/Client. Null for Team rows — those get their identity from `team`
+  // instead, so a team's name is never duplicated between here and the Team object.
+  name: string | null;
   roleInProject: string;
   entityType: EntityType;
+  teamId: number | null;
+  team: Team | null;
 }
 
 export interface ScheduleOccurrence {
@@ -139,6 +148,11 @@ export const api = {
   renameSystem: (id: number, name: string) =>
     request<System>(`/api/systems/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
 
+  listTeams: () => request<Team[]>("/api/teams"),
+  createTeam: (name: string) =>
+    request<Team>("/api/teams", { method: "POST", body: JSON.stringify({ name }) }),
+  deleteTeam: (id: number) => request<void>(`/api/teams/${id}`, { method: "DELETE" }),
+
   listProjects: () => request<Project[]>("/api/projects"),
   // Every project with its full nested epics/scheduleItems/entities — used by screens that
   // aggregate across all projects at once (dashboard, systems, invite), as opposed to
@@ -156,7 +170,12 @@ export const api = {
     request<Project>(`/api/projects/${id}/deadline`, { method: "POST", body: JSON.stringify(data) }),
   getCapacity: (id: number) => request<CapacityReport>(`/api/projects/${id}/capacity`),
 
-  addEntity: (projectId: number, data: Omit<ProjectEntity, "id" | "projectId">) =>
+  // Team rows are identified by teamId (an existing Team, picked from a list); Dept/Client
+  // rows are identified by a free-text name — never both on the same request.
+  addEntity: (
+    projectId: number,
+    data: { roleInProject: string; entityType: EntityType } & ({ name: string } | { teamId: number })
+  ) =>
     request<ProjectEntity>(`/api/projects/${projectId}/entities`, {
       method: "POST",
       body: JSON.stringify(data),

@@ -15,6 +15,11 @@ async function main() {
     prisma.system.create({ data: { name: "מערכת CRM" } }),
   ]);
 
+  const [infraTeam] = await Promise.all([
+    prisma.team.create({ data: { name: "צוות תשתיות" } }),
+    prisma.team.create({ data: { name: "צוות פיתוח מוצר" } }),
+  ]);
+
   const project = await prisma.project.create({
     data: {
       systemId: resourceSystem.id,
@@ -29,7 +34,7 @@ async function main() {
       leadTeamLeaderName: "רועי מזרחי",
       entities: {
         create: [
-          { name: "צוות תשתיות", roleInProject: "אחראי על פריסה וסביבות", entityType: "Team" },
+          { teamId: infraTeam.id, roleInProject: "אחראי על פריסה וסביבות", entityType: "Team" },
           { name: "מחלקת אבטחת מידע", roleInProject: "אישור אבטחתי", entityType: "Dept" },
           { name: "חברת פינטק בע\"מ", roleInProject: "לקוח פיילוט", entityType: "Client" },
         ],

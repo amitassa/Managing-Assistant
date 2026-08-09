@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
-import { deadlineState, weeklyHours } from "../src/lib/derived";
-import { makeProjectDetail, makeScheduleItem } from "./fixtures";
+import { deadlineState, projectsForTeam, teamsForProject, weeklyHours } from "../src/lib/derived";
+import { makeEntity, makeProjectDetail, makeScheduleItem, makeTeam } from "./fixtures";
 
 // Anchored at local midnight to match derived.ts's startOfToday() exactly — anchoring at
 // noon instead would land half a day off from that reference point and throw off the
@@ -113,5 +113,35 @@ describe("deadlineState", () => {
   test("a deadline within 30 days is soon but not a problem", () => {
     const state = deadlineState(makeProjectDetail({ currentDeadline: daysFromToday(10) }));
     expect(state.key).toBe("soon");
+  });
+});
+
+describe("teamsForProject / projectsForTeam", () => {
+  test("a project can belong to more than one team", () => {
+    const teamA = makeTeam({ name: "צוות א" });
+    const teamB = makeTeam({ name: "צוות ב" });
+    const project = makeProjectDetail({
+      entities: [
+        makeEntity({ entityType: "Team", teamId: teamA.id, team: teamA }),
+        makeEntity({ entityType: "Team", teamId: teamB.id, team: teamB }),
+      ],
+    });
+
+    expect(teamsForProject(project).map((t) => t.name)).toEqual(["צוות א", "צוות ב"]);
+    expect(projectsForTeam([project], teamA.id)).toEqual([project]);
+    expect(projectsForTeam([project], teamB.id)).toEqual([project]);
+  });
+
+  test("Dept/Client entities are not counted as team membership", () => {
+    const project = makeProjectDetail({
+      entities: [makeEntity({ entityType: "Dept", name: "מדור" }), makeEntity({ entityType: "Client", name: "לקוח" })],
+    });
+
+    expect(teamsForProject(project)).toEqual([]);
+  });
+
+  test("a team with no linked projects returns an empty list, not every project", () => {
+    const project = makeProjectDetail({ entities: [] });
+    expect(projectsForTeam([project], 999)).toEqual([]);
   });
 });

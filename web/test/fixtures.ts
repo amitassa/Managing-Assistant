@@ -5,6 +5,7 @@ import type {
   ProjectEntity,
   ScheduleItem,
   ScheduleType,
+  Team,
 } from "../src/api";
 
 let nextId = 1;
@@ -41,13 +42,25 @@ export function makeEpic(overrides: Partial<Epic> = {}): Epic {
   };
 }
 
+export function makeTeam(overrides: Partial<Team> = {}): Team {
+  return {
+    id: id(),
+    name: "צוות בדיקה",
+    ...overrides,
+  };
+}
+
+// Defaults to a Dept-shaped row (free-text name, no team) since that's the simpler case;
+// pass `{ entityType: "Team", team: makeTeam(), teamId: <team.id> }` for a Team row.
 export function makeEntity(overrides: Partial<ProjectEntity> = {}): ProjectEntity {
   return {
     id: id(),
     projectId: 0,
     name: "גורם בדיקה",
     roleInProject: "תפקיד",
-    entityType: "Team" as EntityType,
+    entityType: "Dept" as EntityType,
+    teamId: null,
+    team: null,
     ...overrides,
   };
 }
