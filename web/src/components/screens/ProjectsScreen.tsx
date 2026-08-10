@@ -11,7 +11,7 @@ import {
 } from "../../lib/derived";
 import { useUser } from "../../user";
 import { NewProjectForm } from "../NewProjectForm";
-import { SectionFilter, useSectionFilter } from "../SectionFilter";
+import { SearchFilter, useSearchFilter } from "../SearchFilter";
 
 interface Props {
   projects: ProjectDetail[];
@@ -23,16 +23,16 @@ interface Props {
 
 export function ProjectsScreen({ projects, systems, sections, onOpenProject, onChange }: Props) {
   const user = useUser();
-  const sectionFilter = useSectionFilter(sections);
-  const [sysFilter, setSysFilter] = useState<number | "all">("all");
-  const [showForm, setShowForm] = useState(false);
+  const sectionFilter = useSearchFilter(sections);
 
   // The system filter is scoped to the section search — narrowing by section also narrows
   // which systems are offered as a sub-filter, since every system belongs to exactly one.
   const systemsInSection = systems.filter((s) => sectionFilter.matches(s.sectionId));
+  const systemFilter = useSearchFilter(systemsInSection);
+  const [showForm, setShowForm] = useState(false);
 
   const visible = projects.filter(
-    (p) => sectionFilter.matches(p.system.sectionId) && (sysFilter === "all" || p.systemId === sysFilter)
+    (p) => sectionFilter.matches(p.system.sectionId) && systemFilter.matches(p.systemId)
   );
   const totalHours = visible.reduce((sum, p) => sum + projectHours(p), 0);
 
@@ -46,21 +46,24 @@ export function ProjectsScreen({ projects, systems, sections, onOpenProject, onC
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <SectionFilter
-            sections={sections}
+          <SearchFilter
+            items={sections}
+            label="סינון לפי מדור"
+            placeholder="הקלדת שם מדור..."
             open={sectionFilter.open}
             query={sectionFilter.query}
             onToggle={sectionFilter.toggle}
             onQueryChange={sectionFilter.setQuery}
           />
-          <button className="ma-seg" aria-pressed={sysFilter === "all"} onClick={() => setSysFilter("all")}>
-            כל המערכות
-          </button>
-          {systemsInSection.map((s) => (
-            <button key={s.id} className="ma-seg" aria-pressed={sysFilter === s.id} onClick={() => setSysFilter(s.id)}>
-              {s.name}
-            </button>
-          ))}
+          <SearchFilter
+            items={systemsInSection}
+            label="סינון לפי מערכת"
+            placeholder="הקלדת שם מערכת..."
+            open={systemFilter.open}
+            query={systemFilter.query}
+            onToggle={systemFilter.toggle}
+            onQueryChange={systemFilter.setQuery}
+          />
           {editableSections(user, sections).length > 0 && (
             <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
               {showForm ? "ביטול" : "פרויקט חדש"}

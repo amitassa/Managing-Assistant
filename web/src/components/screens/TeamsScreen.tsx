@@ -9,7 +9,7 @@ import {
   projectPending,
   projectsForTeam,
 } from "../../lib/derived";
-import { SectionFilter, useSectionFilter } from "../SectionFilter";
+import { SearchFilter, useSearchFilter } from "../SearchFilter";
 import { SectionPicker } from "../SectionPicker";
 import { useUser } from "../../user";
 
@@ -27,7 +27,7 @@ export function TeamsScreen({ projects, teams, sections, onOpenTeam, onChange }:
   const user = useUser();
   const mySections = editableSections(user, sections);
 
-  const sectionFilter = useSectionFilter(sections);
+  const sectionFilter = useSearchFilter(sections);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [sectionId, setSectionId] = useState<number | null>(mySections[0]?.id ?? null);
@@ -63,8 +63,10 @@ export function TeamsScreen({ projects, teams, sections, onOpenTeam, onChange }:
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <SectionFilter
-            sections={sections}
+          <SearchFilter
+            items={sections}
+            label="סינון לפי מדור"
+            placeholder="הקלדת שם מדור..."
             open={sectionFilter.open}
             query={sectionFilter.query}
             onToggle={sectionFilter.toggle}

@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import type { Section } from "../api";
 
-// Shared behind the toggle button in ProjectsScreen/SystemsScreen/TeamsScreen: the search box
-// only exists once the user asks for it, so a screen nobody wants to filter stays uncluttered.
-export function useSectionFilter(sections: Section[]) {
+export interface FilterableItem {
+  id: number;
+  name: string;
+}
+
+// Generic over anything with an id and a name — sections in ProjectsScreen/SystemsScreen/
+// TeamsScreen, and systems as a second filter within ProjectsScreen. The search box only
+// exists once the user asks for it via the toggle button, so a screen nobody wants to filter
+// stays uncluttered.
+export function useSearchFilter<T extends FilterableItem>(items: T[]) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -18,31 +24,40 @@ export function useSectionFilter(sections: Section[]) {
     }
   }
 
-  function matches(sectionId: number): boolean {
+  function matches(id: number): boolean {
     if (!open || !query.trim()) return true;
-    const name = sections.find((s) => s.id === sectionId)?.name ?? "";
+    const name = items.find((i) => i.id === id)?.name ?? "";
     return name.includes(query.trim());
   }
 
   return { open, query, setQuery, toggle, matches };
 }
 
-interface Props {
-  sections: Section[];
+interface Props<T extends FilterableItem> {
+  items: T[];
+  label: string;
+  placeholder: string;
   open: boolean;
   query: string;
   onToggle: () => void;
   onQueryChange: (value: string) => void;
 }
 
-export function SectionFilter({ sections, open, query, onToggle, onQueryChange }: Props) {
+export function SearchFilter<T extends FilterableItem>({
+  items,
+  label,
+  placeholder,
+  open,
+  query,
+  onToggle,
+  onQueryChange,
+}: Props<T>) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
 
   // A plain positioned div rather than a native <input list>/<datalist> — the browser renders
   // that dropdown as its own native UI, detached from the input's actual position inside this
-  // app's layout, which is the bug this replaces. Positioning it ourselves guarantees it stays
-  // pinned directly under the field.
+  // app's layout. Positioning it ourselves guarantees it stays pinned directly under the field.
   useEffect(() => {
     if (!open) return;
     function onClickOutside(e: MouseEvent) {
@@ -54,23 +69,23 @@ export function SectionFilter({ sections, open, query, onToggle, onQueryChange }
     return () => document.removeEventListener("mousedown", onClickOutside);
   }, [open]);
 
-  // A filter over one section (or zero) has nothing to narrow.
-  if (sections.length <= 1) return null;
+  // A filter over one item (or zero) has nothing to narrow.
+  if (items.length <= 1) return null;
 
   const trimmed = query.trim();
-  const suggestions = trimmed ? sections.filter((s) => s.name.includes(trimmed)) : sections;
+  const suggestions = trimmed ? items.filter((i) => i.name.includes(trimmed)) : items;
 
   return (
     <>
       <button className="ma-seg" aria-pressed={open} onClick={onToggle}>
-        סינון לפי מדור
+        {label}
       </button>
       {open && (
         <div ref={wrapRef} style={{ position: "relative" }}>
           <input
             className="ma-input"
             style={{ width: 200, paddingInlineEnd: query ? 28 : undefined }}
-            placeholder="הקלדת שם מדור..."
+            placeholder={placeholder}
             autoFocus
             value={query}
             onFocus={() => setSuggestionsOpen(true)}
@@ -106,8 +121,8 @@ export function SectionFilter({ sections, open, query, onToggle, onQueryChange }
             </button>
           )}
           {/* The filtering itself is a live substring match on every keystroke (see
-              useSectionFilter.matches) — this list is suggestions to speed that up, not a
-              gate that requires an exact pick. */}
+              useSearchFilter.matches) — this list is suggestions to speed that up, not a gate
+              that requires an exact pick. */}
           {suggestionsOpen && suggestions.length > 0 && (
             <div
               className="ma-card"
@@ -122,9 +137,9 @@ export function SectionFilter({ sections, open, query, onToggle, onQueryChange }
                 overflowY: "auto",
               }}
             >
-              {suggestions.map((s) => (
+              {suggestions.map((item) => (
                 <button
-                  key={s.id}
+                  key={item.id}
                   type="button"
                   className="ma-row"
                   style={{
@@ -139,11 +154,11 @@ export function SectionFilter({ sections, open, query, onToggle, onQueryChange }
                     color: "var(--color-text)",
                   }}
                   onClick={() => {
-                    onQueryChange(s.name);
+                    onQueryChange(item.name);
                     setSuggestionsOpen(false);
                   }}
                 >
-                  {s.name}
+                  {item.name}
                 </button>
               ))}
             </div>

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../../api";
 import type { ProjectDetail, Section, System } from "../../api";
 import { editableSections, formatHours, initial, projectHours, projectPending } from "../../lib/derived";
-import { SectionFilter, useSectionFilter } from "../SectionFilter";
+import { SearchFilter, useSearchFilter } from "../SearchFilter";
 import { SectionPicker } from "../SectionPicker";
 import { useUser } from "../../user";
 
@@ -20,7 +20,7 @@ export function SystemsScreen({ projects, systems, sections, onOpenSystem, onCha
   const user = useUser();
   const mySections = editableSections(user, sections);
 
-  const sectionFilter = useSectionFilter(sections);
+  const sectionFilter = useSearchFilter(sections);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [sectionId, setSectionId] = useState<number | null>(mySections[0]?.id ?? null);
@@ -54,8 +54,10 @@ export function SystemsScreen({ projects, systems, sections, onOpenSystem, onCha
           <p style={{ margin: 0, fontSize: 15, color: "var(--color-neutral-600)" }}>כל מערכת והעומס שהיא מייצרת</p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <SectionFilter
-            sections={sections}
+          <SearchFilter
+            items={sections}
+            label="סינון לפי מדור"
+            placeholder="הקלדת שם מדור..."
             open={sectionFilter.open}
             query={sectionFilter.query}
             onToggle={sectionFilter.toggle}
