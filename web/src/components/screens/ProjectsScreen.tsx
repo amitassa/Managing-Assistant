@@ -11,6 +11,7 @@ import {
 } from "../../lib/derived";
 import { useUser } from "../../user";
 import { NewProjectForm } from "../NewProjectForm";
+import { SectionFilter, useSectionFilter } from "../SectionFilter";
 
 interface Props {
   projects: ProjectDetail[];
@@ -22,10 +23,17 @@ interface Props {
 
 export function ProjectsScreen({ projects, systems, sections, onOpenProject, onChange }: Props) {
   const user = useUser();
+  const sectionFilter = useSectionFilter(sections);
   const [sysFilter, setSysFilter] = useState<number | "all">("all");
   const [showForm, setShowForm] = useState(false);
 
-  const visible = sysFilter === "all" ? projects : projects.filter((p) => p.systemId === sysFilter);
+  // The system filter is scoped to the section search — narrowing by section also narrows
+  // which systems are offered as a sub-filter, since every system belongs to exactly one.
+  const systemsInSection = systems.filter((s) => sectionFilter.matches(s.sectionId));
+
+  const visible = projects.filter(
+    (p) => sectionFilter.matches(p.system.sectionId) && (sysFilter === "all" || p.systemId === sysFilter)
+  );
   const totalHours = visible.reduce((sum, p) => sum + projectHours(p), 0);
 
   return (
@@ -38,10 +46,17 @@ export function ProjectsScreen({ projects, systems, sections, onOpenProject, onC
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <SectionFilter
+            sections={sections}
+            open={sectionFilter.open}
+            query={sectionFilter.query}
+            onToggle={sectionFilter.toggle}
+            onQueryChange={sectionFilter.setQuery}
+          />
           <button className="ma-seg" aria-pressed={sysFilter === "all"} onClick={() => setSysFilter("all")}>
             כל המערכות
           </button>
-          {systems.map((s) => (
+          {systemsInSection.map((s) => (
             <button key={s.id} className="ma-seg" aria-pressed={sysFilter === s.id} onClick={() => setSysFilter(s.id)}>
               {s.name}
             </button>

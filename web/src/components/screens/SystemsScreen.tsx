@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../../api";
 import type { ProjectDetail, Section, System } from "../../api";
 import { editableSections, formatHours, initial, projectHours, projectPending } from "../../lib/derived";
+import { SectionFilter, useSectionFilter } from "../SectionFilter";
 import { SectionPicker } from "../SectionPicker";
 import { useUser } from "../../user";
 
@@ -19,11 +20,14 @@ export function SystemsScreen({ projects, systems, sections, onOpenSystem, onCha
   const user = useUser();
   const mySections = editableSections(user, sections);
 
+  const sectionFilter = useSectionFilter(sections);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [sectionId, setSectionId] = useState<number | null>(mySections[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const visibleSystems = systems.filter((s) => sectionFilter.matches(s.sectionId));
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -49,11 +53,20 @@ export function SystemsScreen({ projects, systems, sections, onOpenSystem, onCha
           <h1 style={{ fontSize: 36, margin: "0 0 4px" }}>מערכות</h1>
           <p style={{ margin: 0, fontSize: 15, color: "var(--color-neutral-600)" }}>כל מערכת והעומס שהיא מייצרת</p>
         </div>
-        {mySections.length > 0 && (
-          <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
-            {showForm ? "ביטול" : "מערכת חדשה"}
-          </button>
-        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <SectionFilter
+            sections={sections}
+            open={sectionFilter.open}
+            query={sectionFilter.query}
+            onToggle={sectionFilter.toggle}
+            onQueryChange={sectionFilter.setQuery}
+          />
+          {mySections.length > 0 && (
+            <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
+              {showForm ? "ביטול" : "מערכת חדשה"}
+            </button>
+          )}
+        </div>
       </header>
 
       {error && <p className="ma-error">{error}</p>}
@@ -81,7 +94,7 @@ export function SystemsScreen({ projects, systems, sections, onOpenSystem, onCha
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 16 }}>
-        {systems.map((s) => {
+        {visibleSystems.map((s) => {
           const sysProjects = projects.filter((p) => p.systemId === s.id);
           const hours = sysProjects.reduce((sum, p) => sum + projectHours(p), 0);
           const pending = sysProjects.reduce((sum, p) => sum + projectPending(p), 0);
@@ -150,7 +163,7 @@ export function SystemsScreen({ projects, systems, sections, onOpenSystem, onCha
             </div>
           );
         })}
-        {systems.length === 0 && <p className="ma-muted">אין עדיין מערכות.</p>}
+        {visibleSystems.length === 0 && <p className="ma-muted">אין עדיין מערכות.</p>}
       </div>
     </div>
   );

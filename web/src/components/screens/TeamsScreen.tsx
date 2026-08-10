@@ -9,6 +9,7 @@ import {
   projectPending,
   projectsForTeam,
 } from "../../lib/derived";
+import { SectionFilter, useSectionFilter } from "../SectionFilter";
 import { SectionPicker } from "../SectionPicker";
 import { useUser } from "../../user";
 
@@ -26,11 +27,14 @@ export function TeamsScreen({ projects, teams, sections, onOpenTeam, onChange }:
   const user = useUser();
   const mySections = editableSections(user, sections);
 
+  const sectionFilter = useSectionFilter(sections);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [sectionId, setSectionId] = useState<number | null>(mySections[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const visibleTeams = teams.filter((t) => sectionFilter.matches(t.sectionId));
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -58,11 +62,20 @@ export function TeamsScreen({ projects, teams, sections, onOpenTeam, onChange }:
             קיבוץ פרויקטים ולו״זים לפי צוות בתוך הקבוצה
           </p>
         </div>
-        {mySections.length > 0 && (
-          <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
-            {showForm ? "ביטול" : "צוות חדש"}
-          </button>
-        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <SectionFilter
+            sections={sections}
+            open={sectionFilter.open}
+            query={sectionFilter.query}
+            onToggle={sectionFilter.toggle}
+            onQueryChange={sectionFilter.setQuery}
+          />
+          {mySections.length > 0 && (
+            <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
+              {showForm ? "ביטול" : "צוות חדש"}
+            </button>
+          )}
+        </div>
       </header>
 
       {error && <p className="ma-error">{error}</p>}
@@ -90,7 +103,7 @@ export function TeamsScreen({ projects, teams, sections, onOpenTeam, onChange }:
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 16 }}>
-        {teams.map((team) => {
+        {visibleTeams.map((team) => {
           const teamProjects = projectsForTeam(projects, team.id);
           const hours = teamProjects.reduce((sum, p) => sum + projectHours(p), 0);
           const pending = teamProjects.reduce((sum, p) => sum + projectPending(p), 0);
@@ -184,7 +197,7 @@ export function TeamsScreen({ projects, teams, sections, onOpenTeam, onChange }:
             </div>
           );
         })}
-        {teams.length === 0 && <p className="ma-muted">אין עדיין צוותים.</p>}
+        {visibleTeams.length === 0 && <p className="ma-muted">אין עדיין צוותים.</p>}
       </div>
     </div>
   );
