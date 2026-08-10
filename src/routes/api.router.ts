@@ -9,6 +9,7 @@ import { systemsRouter } from "./systems.routes";
 import { teamsRouter } from "./teams.routes";
 import { sectionsRouter } from "./sections.routes";
 import { usersRouter } from "./users.routes";
+import { adminRouter } from "./admin.routes";
 
 export const apiRouter = Router();
 
@@ -35,3 +36,4 @@ apiRouter.use("/systems", systemsRouter);
 apiRouter.use("/teams", teamsRouter);
 apiRouter.use("/sections", sectionsRouter);
 apiRouter.use("/users", usersRouter);
+apiRouter.use("/admin", adminRouter);
