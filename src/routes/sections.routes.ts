@@ -126,6 +126,27 @@ sectionsRouter.get(
   })
 );
 
+// Who a grant can be handed to. GET /api/users is admin-only, so without this a section
+// manager — who is explicitly allowed to grant Viewer on their own section — would have no way
+// to find a user to grant it to. Deliberately the narrowest possible shape: id and username of
+// users not already in this section, and only to someone who can already edit it. No isAdmin,
+// no other sections' grants, nothing an admin-only list would have exposed.
+sectionsRouter.get(
+  "/:id/candidates",
+  asyncHandler(async (req, res) => {
+    const sectionId = requireId(req.params.id, "מזהה מדור");
+    requireSectionEditById(req, sectionId);
+    await requireExistingSection(sectionId);
+
+    const users = await prisma.user.findMany({
+      where: { memberships: { none: { sectionId } } },
+      select: { id: true, username: true },
+      orderBy: { username: "asc" },
+    });
+    res.json(users);
+  })
+);
+
 sectionsRouter.post(
   "/:id/members",
   asyncHandler(async (req, res) => {

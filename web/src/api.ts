@@ -208,6 +208,10 @@ export const api = {
 
   listSectionMembers: (sectionId: number) =>
     request<SectionMember[]>(`/api/sections/${sectionId}/members`),
+  // Users who are not yet in this section. Separate from listUsers because that one is
+  // admin-only, and a section manager still has to be able to name someone to grant to.
+  listSectionCandidates: (sectionId: number) =>
+    request<{ id: number; username: string }[]>(`/api/sections/${sectionId}/candidates`),
   addSectionMember: (sectionId: number, userId: number, role: SectionRole) =>
     request<void>(`/api/sections/${sectionId}/members`, {
       method: "POST",

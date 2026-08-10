@@ -6,6 +6,7 @@ import { UserProvider } from "./user";
 import { Sidebar } from "./components/Sidebar";
 import { LoginScreen } from "./components/screens/LoginScreen";
 import { AccountScreen } from "./components/screens/AccountScreen";
+import { AdminScreen } from "./components/screens/AdminScreen";
 import { DashboardScreen } from "./components/screens/DashboardScreen";
 import { ProjectsScreen } from "./components/screens/ProjectsScreen";
 import { InviteScreen } from "./components/screens/InviteScreen";
@@ -24,7 +25,8 @@ export type Screen =
   | "teams"
   | "team"
   | "detail"
-  | "account";
+  | "account"
+  | "admin";
 
 const THEME_KEY = "ma-theme";
 
@@ -257,6 +259,7 @@ function App() {
             />
           )}
           {screen === "account" && <AccountScreen />}
+          {screen === "admin" && <AdminScreen sections={sections} onChange={refresh} />}
         </main>
       </div>
     </UserProvider>

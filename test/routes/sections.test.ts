@@ -227,6 +227,41 @@ describe("membership management", () => {
     assert.equal(res.status, 403);
   });
 
+  // GET /api/users is admin-only, so this is the only way a section manager can find someone
+  // to grant Viewer to — the operation the whole Manager role exists for.
+  describe("GET /api/sections/:id/candidates", () => {
+    test("lets a manager list users who are not yet in their section", async () => {
+      const res = await as<{ id: number; username: string }[]>(
+        managerACookie,
+        `/api/sections/${sectionA}/candidates`
+      );
+      assert.equal(res.status, 200);
+      assert.deepEqual(res.body.map((u) => u.username), ["admin", "outsider"]);
+    });
+
+    test("excludes users who already have a grant, so a duplicate cannot be offered", async () => {
+      await grant(adminCookie, sectionA, outsiderId, "Viewer");
+
+      const res = await as<{ username: string }[]>(managerACookie, `/api/sections/${sectionA}/candidates`);
+      assert.equal(res.body.some((u) => u.username === "outsider"), false);
+    });
+
+    // The narrow shape is the point: it exists to name users, not to expose the user table.
+    test("returns only id and username", async () => {
+      const res = await as<Record<string, unknown>[]>(adminCookie, `/api/sections/${sectionA}/candidates`);
+      assert.deepEqual(Object.keys(res.body[0]).sort(), ["id", "username"]);
+      assert.doesNotMatch(JSON.stringify(res.body), /passwordHash|isAdmin|scrypt\$/);
+    });
+
+    test("a manager may not list another section's candidates", async () => {
+      assert.equal((await as(managerACookie, `/api/sections/${sectionB}/candidates`)).status, 403);
+    });
+
+    test("a viewer may not list candidates at all", async () => {
+      assert.equal((await as(viewerACookie, `/api/sections/${sectionA}/candidates`)).status, 403);
+    });
+  });
+
   test("404s when revoking a grant that does not exist", async () => {
     const res = await as<{ error: string }>(
       adminCookie,

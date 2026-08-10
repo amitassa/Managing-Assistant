@@ -34,12 +34,17 @@ export function Sidebar({
 }: Props) {
   const user = useUser();
 
+  // A section manager gets the same entry as an admin — the screen itself shows them only the
+  // permissions block for their own sections. A viewer manages nothing and doesn't see it.
+  const canManage = user.isAdmin || user.sections.some((s) => s.role === "Manager");
+
   const items: NavItem[] = [
     { id: "dashboard", label: "צריכת זמן" },
     { id: "projects", label: "פרויקטים", badge: projectsCount },
     { id: "invite", label: "לזימון", badge: pendingCount, warn: pendingCount > 0 },
     { id: "systems", label: "מערכות", badge: systemsCount },
     { id: "teams", label: "צוותים", badge: teamsCount },
+    ...(canManage ? [{ id: "admin" as const, label: "ניהול" }] : []),
   ];
 
   return (
