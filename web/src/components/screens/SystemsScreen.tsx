@@ -1,29 +1,37 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../../api";
-import type { ProjectDetail, System } from "../../api";
-import { formatHours, initial, projectHours, projectPending } from "../../lib/derived";
+import type { ProjectDetail, Section, System } from "../../api";
+import { editableSections, formatHours, initial, projectHours, projectPending } from "../../lib/derived";
+import { SectionPicker } from "../SectionPicker";
+import { useUser } from "../../user";
 
 interface Props {
   projects: ProjectDetail[];
   systems: System[];
+  sections: Section[];
   onOpenSystem: (id: number) => void;
   onChange: () => void;
 }
 
 const ACCENT = "var(--color-accent-700)";
 
-export function SystemsScreen({ projects, systems, onOpenSystem, onChange }: Props) {
+export function SystemsScreen({ projects, systems, sections, onOpenSystem, onChange }: Props) {
+  const user = useUser();
+  const mySections = editableSections(user, sections);
+
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
+  const [sectionId, setSectionId] = useState<number | null>(mySections[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (sectionId === null) return;
     setSubmitting(true);
     setError(null);
     try {
-      await api.createSystem(name);
+      await api.createSystem(name, sectionId);
       setName("");
       setShowForm(false);
       onChange();
@@ -62,9 +70,11 @@ export function SystemsScreen({ projects, systems, onOpenSystem, onChange }: Pro
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <button type="submit" className="ma-btn" disabled={submitting}>
+          <SectionPicker sections={mySections} value={sectionId} onChange={setSectionId} />
+          <button type="submit" className="ma-btn" disabled={submitting || sectionId === null}>
             {submitting ? "שומר..." : "שמירה"}
           </button>
+          {sectionId === null && <span className="ma-muted">אין לך מדור שבו ניתן ליצור מערכת.</span>}
         </form>
       )}
 

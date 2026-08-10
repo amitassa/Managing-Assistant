@@ -1,29 +1,44 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../../api";
-import type { ProjectDetail, Team } from "../../api";
-import { formatHours, initial, projectHours, projectPending, projectsForTeam } from "../../lib/derived";
+import type { ProjectDetail, Section, Team } from "../../api";
+import {
+  editableSections,
+  formatHours,
+  initial,
+  projectHours,
+  projectPending,
+  projectsForTeam,
+} from "../../lib/derived";
+import { SectionPicker } from "../SectionPicker";
+import { useUser } from "../../user";
 
 interface Props {
   projects: ProjectDetail[];
   teams: Team[];
+  sections: Section[];
   onOpenTeam: (id: number) => void;
   onChange: () => void;
 }
 
 const ACCENT = "var(--color-accent-700)";
 
-export function TeamsScreen({ projects, teams, onOpenTeam, onChange }: Props) {
+export function TeamsScreen({ projects, teams, sections, onOpenTeam, onChange }: Props) {
+  const user = useUser();
+  const mySections = editableSections(user, sections);
+
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
+  const [sectionId, setSectionId] = useState<number | null>(mySections[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (sectionId === null) return;
     setSubmitting(true);
     setError(null);
     try {
-      await api.createTeam(name);
+      await api.createTeam(name, sectionId);
       setName("");
       setShowForm(false);
       onChange();
@@ -64,9 +79,11 @@ export function TeamsScreen({ projects, teams, onOpenTeam, onChange }: Props) {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <button type="submit" className="ma-btn" disabled={submitting}>
+          <SectionPicker sections={mySections} value={sectionId} onChange={setSectionId} />
+          <button type="submit" className="ma-btn" disabled={submitting || sectionId === null}>
             {submitting ? "שומר..." : "שמירה"}
           </button>
+          {sectionId === null && <span className="ma-muted">אין לך מדור שבו ניתן ליצור צוות.</span>}
         </form>
       )}
 

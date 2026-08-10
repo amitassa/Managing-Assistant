@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../../api";
-import type { ProjectDetail, System } from "../../api";
+import type { ProjectDetail, Section, System } from "../../api";
 import {
   RECURRENCE_LABELS,
   deadlineState,
@@ -22,6 +22,7 @@ interface Props {
   systemId: number;
   projects: ProjectDetail[];
   systems: System[];
+  sections: Section[];
   weeks: number;
   collapsed: Record<string, boolean>;
   onToggleEpic: (projectId: number, epicName: string) => void;
@@ -34,6 +35,7 @@ export function SystemDetailScreen({
   systemId,
   projects,
   systems,
+  sections,
   weeks,
   collapsed,
   onToggleEpic,
@@ -171,6 +173,7 @@ export function SystemDetailScreen({
       {showNewProject && (
         <NewProjectForm
           systems={systems}
+          sections={sections}
           defaultSystemId={systemId}
           onCancel={() => setShowNewProject(false)}
           onCreated={(id) => {

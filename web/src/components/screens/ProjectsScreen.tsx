@@ -1,16 +1,17 @@
 import { useState } from "react";
-import type { ProjectDetail, System } from "../../api";
+import type { ProjectDetail, Section, System } from "../../api";
 import { deadlineState, formatDate, formatHours, initial, projectHours, projectPending } from "../../lib/derived";
 import { NewProjectForm } from "../NewProjectForm";
 
 interface Props {
   projects: ProjectDetail[];
   systems: System[];
+  sections: Section[];
   onOpenProject: (id: number) => void;
   onChange: () => void;
 }
 
-export function ProjectsScreen({ projects, systems, onOpenProject, onChange }: Props) {
+export function ProjectsScreen({ projects, systems, sections, onOpenProject, onChange }: Props) {
   const [sysFilter, setSysFilter] = useState<number | "all">("all");
   const [showForm, setShowForm] = useState(false);
 
@@ -44,6 +45,7 @@ export function ProjectsScreen({ projects, systems, onOpenProject, onChange }: P
       {showForm && (
         <NewProjectForm
           systems={systems}
+          sections={sections}
           onCancel={() => setShowForm(false)}
           onCreated={(id) => {
             setShowForm(false);
