@@ -22,6 +22,10 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
   const user = useUser();
   const [editingLink, setEditingLink] = useState(false);
   const [linkDraft, setLinkDraft] = useState("");
+  const [editingSummary, setEditingSummary] = useState(false);
+  const [purposeDraft, setPurposeDraft] = useState("");
+  const [outputDraft, setOutputDraft] = useState("");
+  const [kpisDraft, setKpisDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const found = projects.find((p) => p.id === projectId);
@@ -64,6 +68,34 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
         confluenceUrl: linkDraft.trim() || null,
       });
       setEditingLink(false);
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  function startEditSummary() {
+    setPurposeDraft(project.purpose);
+    setOutputDraft(project.output);
+    setKpisDraft(project.measurableKPIs);
+    setEditingSummary(true);
+  }
+
+  async function saveSummary() {
+    setError(null);
+    try {
+      await api.updateProject(project.id, {
+        systemId: project.systemId,
+        name: project.name,
+        purpose: purposeDraft,
+        output: outputDraft,
+        measurableKPIs: kpisDraft,
+        managerName: project.managerName,
+        seniorSponsorName: project.seniorSponsorName,
+        leadTeamLeaderName: project.leadTeamLeaderName,
+        confluenceUrl: project.confluenceUrl,
+      });
+      setEditingSummary(false);
       onChange();
     } catch (err) {
       setError((err as Error).message);
@@ -180,14 +212,78 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
 
         <aside style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div className="ma-card" style={{ padding: "22px 22px 20px" }}>
-            <h3 style={{ fontSize: 16, margin: "0 0 10px" }}>מטרה ותפוקה</h3>
-            <p style={{ fontSize: 13.5, margin: "0 0 10px" }}>{project.purpose}</p>
-            <p style={{ fontSize: 13.5, margin: "0 0 10px" }}>
-              <span style={{ color: "var(--color-neutral-600)" }}>תפוקה</span> {project.output}
-            </p>
-            <p style={{ fontSize: 13.5, margin: 0 }}>
-              <span style={{ color: "var(--color-neutral-600)" }}>יעדים מדידים</span> {project.measurableKPIs}
-            </p>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+              <h3 style={{ fontSize: 16, margin: 0 }}>מטרה ותפוקה</h3>
+              {canEdit && !editingSummary && (
+                <button className="ma-link" onClick={startEditSummary}>
+                  עריכה
+                </button>
+              )}
+            </div>
+
+            {editingSummary ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--color-neutral-600)" }}>
+                  מטרה
+                  <textarea
+                    className="ma-input"
+                    style={{ width: "100%", marginTop: 4, resize: "vertical", borderRadius: 14 }}
+                    rows={2}
+                    value={purposeDraft}
+                    onChange={(e) => setPurposeDraft(e.target.value)}
+                  />
+                </label>
+                <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--color-neutral-600)" }}>
+                  תפוקה
+                  <textarea
+                    className="ma-input"
+                    style={{ width: "100%", marginTop: 4, resize: "vertical", borderRadius: 14 }}
+                    rows={2}
+                    value={outputDraft}
+                    onChange={(e) => setOutputDraft(e.target.value)}
+                  />
+                </label>
+                <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--color-neutral-600)" }}>
+                  יעדים מדידים
+                  <textarea
+                    className="ma-input"
+                    style={{ width: "100%", marginTop: 4, resize: "vertical", borderRadius: 14 }}
+                    rows={2}
+                    value={kpisDraft}
+                    onChange={(e) => setKpisDraft(e.target.value)}
+                  />
+                </label>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="ma-btn" onClick={saveSummary}>
+                    שמירה
+                  </button>
+                  <button className="ma-link" onClick={() => setEditingSummary(false)}>
+                    ביטול
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <p style={{ fontSize: 13.5, lineHeight: 1.5, margin: 0, whiteSpace: "pre-wrap" }}>
+                  <span style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--color-neutral-600)", marginBottom: 2 }}>
+                    מטרה
+                  </span>
+                  {project.purpose || "—"}
+                </p>
+                <p style={{ fontSize: 13.5, lineHeight: 1.5, margin: 0, whiteSpace: "pre-wrap" }}>
+                  <span style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--color-neutral-600)", marginBottom: 2 }}>
+                    תפוקה
+                  </span>
+                  {project.output || "—"}
+                </p>
+                <p style={{ fontSize: 13.5, lineHeight: 1.5, margin: 0, whiteSpace: "pre-wrap" }}>
+                  <span style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--color-neutral-600)", marginBottom: 2 }}>
+                    יעדים מדידים
+                  </span>
+                  {project.measurableKPIs || "—"}
+                </p>
+              </div>
+            )}
           </div>
 
           <DeadlineSection

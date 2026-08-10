@@ -144,15 +144,17 @@ projectsRouter.put(
       data: {
         systemId,
         name: requireString(body.name, "שם הפרויקט"),
-        purpose: requireString(body.purpose, "מטרה"),
-        output: requireString(body.output, "תפוקה"),
-        measurableKPIs: requireString(body.measurableKPIs, "יעדים מדידים"),
+        // Optional, unlike creation: purpose/output/KPIs may start blank and get filled in
+        // later. PUT is a full replace, so a cleared field must become an explicit "" (like
+        // confluenceUrl below) rather than optionalString's undefined, which Prisma treats as
+        // "leave the old value alone".
+        purpose: optionalString(body.purpose) ?? "",
+        output: optionalString(body.output) ?? "",
+        measurableKPIs: optionalString(body.measurableKPIs) ?? "",
         managerName: requireString(body.managerName, "מנהל פרויקט"),
         seniorSponsorName: requireString(body.seniorSponsorName, "בכיר אחראי"),
         leadTeamLeaderName: requireString(body.leadTeamLeaderName, "ראש צוות מוביל"),
-        // PUT is a full replace, unlike POST where there's no prior value to clear — so an
-        // empty confluenceUrl here must become an explicit null. optionalString's undefined
-        // would make Prisma skip the field entirely, silently leaving the old link in place.
+        // Empty confluenceUrl here must become an explicit null for the same reason as above.
         confluenceUrl: optionalString(body.confluenceUrl) ?? null,
       },
     });
