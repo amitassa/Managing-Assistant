@@ -1,6 +1,15 @@
 import { useState } from "react";
 import type { ProjectDetail, Section, System } from "../../api";
-import { deadlineState, formatDate, formatHours, initial, projectHours, projectPending } from "../../lib/derived";
+import {
+  deadlineState,
+  editableSections,
+  formatDate,
+  formatHours,
+  initial,
+  projectHours,
+  projectPending,
+} from "../../lib/derived";
+import { useUser } from "../../user";
 import { NewProjectForm } from "../NewProjectForm";
 
 interface Props {
@@ -12,6 +21,7 @@ interface Props {
 }
 
 export function ProjectsScreen({ projects, systems, sections, onOpenProject, onChange }: Props) {
+  const user = useUser();
   const [sysFilter, setSysFilter] = useState<number | "all">("all");
   const [showForm, setShowForm] = useState(false);
 
@@ -36,9 +46,11 @@ export function ProjectsScreen({ projects, systems, sections, onOpenProject, onC
               {s.name}
             </button>
           ))}
-          <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
-            {showForm ? "ביטול" : "פרויקט חדש"}
-          </button>
+          {editableSections(user, sections).length > 0 && (
+            <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
+              {showForm ? "ביטול" : "פרויקט חדש"}
+            </button>
+          )}
         </div>
       </header>
 

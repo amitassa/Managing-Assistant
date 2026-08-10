@@ -6,6 +6,7 @@ import {
   WEEKLY_CAPACITY_HOURS,
   allScheduleItems,
   breakdownRows,
+  canEditSection,
   deadlineState,
   formatDate,
   formatHours,
@@ -18,6 +19,7 @@ import {
   type BreakdownTab,
   type RangeId,
 } from "../../lib/derived";
+import { useUser } from "../../user";
 
 const TABS: { id: BreakdownTab; label: string }[] = [
   { id: "project", label: "פרויקט" },
@@ -38,6 +40,7 @@ interface Props {
 }
 
 export function DashboardScreen({ projects, range, onRangeChange, onOpenProject, onGoInvite, onChange }: Props) {
+  const user = useUser();
   const [tab, setTab] = useState<BreakdownTab>("project");
   const [error, setError] = useState<string | null>(null);
 
@@ -199,8 +202,13 @@ export function DashboardScreen({ projects, range, onRangeChange, onOpenProject,
               </button>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              {pending.slice(0, 4).map(({ item, project }) => (
-                <label
+              {pending.slice(0, 4).map(({ item, project }) => {
+                const canEdit = canEditSection(user, project.system.sectionId);
+                // A <label> whose control is hidden would be a dead click target, so viewers
+                // get a plain row. The item still appears as pending either way.
+                const Row = canEdit ? "label" : "div";
+                return (
+                <Row
                   key={item.id}
                   style={{
                     display: "flex",
@@ -208,19 +216,22 @@ export function DashboardScreen({ projects, range, onRangeChange, onOpenProject,
                     gap: 11,
                     padding: "10px 0",
                     borderBottom: "1px solid var(--color-neutral-200)",
-                    cursor: "pointer",
+                    cursor: canEdit ? "pointer" : "default",
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    className="ma-check"
-                    checked={false}
-                    onChange={() => toggleInvited(item.id, item.isInvited)}
-                  />
+                  {canEdit && (
+                    <input
+                      type="checkbox"
+                      className="ma-check"
+                      checked={false}
+                      onChange={() => toggleInvited(item.id, item.isInvited)}
+                    />
+                  )}
                   <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600 }}>{item.title}</span>
                   <span style={{ fontSize: 12.5, color: "var(--color-neutral-600)" }}>{project.name}</span>
-                </label>
-              ))}
+                </Row>
+                );
+              })}
               <p style={{ margin: "12px 0 0", fontSize: 13, color: "var(--color-neutral-600)" }}>
                 {pending.length > 4
                   ? `ועוד ${pending.length - 4} ממתינים ברשימה המלאה.`

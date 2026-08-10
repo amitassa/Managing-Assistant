@@ -6,10 +6,11 @@ import { formatDate } from "../lib/derived";
 interface Props {
   projectId: number;
   history: DeadlineHistoryEntry[];
+  canEdit: boolean;
   onChange: () => void;
 }
 
-export function DeadlineSection({ projectId, history, onChange }: Props) {
+export function DeadlineSection({ projectId, history, canEdit, onChange }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [newDeadline, setNewDeadline] = useState("");
   const [reason, setReason] = useState("");
@@ -37,14 +38,16 @@ export function DeadlineSection({ projectId, history, onChange }: Props) {
     <div className="ma-card" style={{ padding: "22px 22px 18px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
         <h3 style={{ fontSize: 16, flex: 1 }}>היסטוריית דד-ליין</h3>
-        <button className="ma-link" onClick={() => setShowForm((s) => !s)}>
-          {showForm ? "ביטול" : "שינוי"}
-        </button>
+        {canEdit && (
+          <button className="ma-link" onClick={() => setShowForm((s) => !s)}>
+            {showForm ? "ביטול" : "שינוי"}
+          </button>
+        )}
       </div>
 
       {error && <p className="ma-error">{error}</p>}
 
-      {showForm && (
+      {canEdit && showForm && (
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
           <input type="date" className="ma-input" required value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} />
           <input className="ma-input" placeholder="סיבת השינוי" required value={reason} onChange={(e) => setReason(e.target.value)} />

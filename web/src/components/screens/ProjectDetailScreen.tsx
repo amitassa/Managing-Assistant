@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { api } from "../../api";
 import type { ProjectDetail, Team } from "../../api";
-import { deadlineState, formatDate, formatHours, projectHours, projectPending } from "../../lib/derived";
+import { canEditSection, deadlineState, formatDate, formatHours, projectHours, projectPending } from "../../lib/derived";
+import { useUser } from "../../user";
 import { BackArrowIcon } from "../icons";
 import { DeadlineSection } from "../DeadlineSection";
 import { EntitiesSection } from "../EntitiesSection";
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onToggleEpic, onBack, onChange }: Props) {
+  const user = useUser();
   const [editingLink, setEditingLink] = useState(false);
   const [linkDraft, setLinkDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +34,10 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
   // guard above (a closure-hoisting limitation, not a real runtime possibility) — this alias
   // is definitely-typed so they don't each need their own non-null assertions.
   const project = found;
+
+  // A project inherits its section from its system — Project has no sectionId of its own,
+  // deliberately, since PUT /api/projects/:id can move it between systems.
+  const canEdit = canEditSection(user, project.system.sectionId);
 
   const state = deadlineState(project);
   const hours = projectHours(project);
@@ -88,13 +94,15 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
               עמוד Confluence
             </a>
           )}
-          <button className="ma-link" onClick={startEdit}>
-            {project.confluenceUrl ? "עריכת הקישור" : "הוספת קישור Confluence"}
-          </button>
+          {canEdit && (
+            <button className="ma-link" onClick={startEdit}>
+              {project.confluenceUrl ? "עריכת הקישור" : "הוספת קישור Confluence"}
+            </button>
+          )}
         </div>
       </header>
 
-      {editingLink && (
+      {canEdit && editingLink && (
         <div className="ma-card" style={{ padding: "18px 20px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <label style={{ fontSize: 13, fontWeight: 600, color: "var(--color-neutral-600)" }}>קישור Confluence</label>
           <input
@@ -164,6 +172,7 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
             projectName={project.name}
             epics={project.epics}
             collapsed={collapsed}
+            canEdit={canEdit}
             onToggleEpic={(epicName) => onToggleEpic(project.id, epicName)}
             onChange={onChange}
           />
@@ -181,7 +190,12 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
             </p>
           </div>
 
-          <DeadlineSection projectId={project.id} history={project.deadlineHistory} onChange={onChange} />
+          <DeadlineSection
+            projectId={project.id}
+            history={project.deadlineHistory}
+            canEdit={canEdit}
+            onChange={onChange}
+          />
 
           <EntitiesSection
             projectId={project.id}
@@ -190,6 +204,7 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
             entities={project.entities}
             teams={teams}
             emptyLabel="אין עדיין מחלקות או צוותים מקושרים לפרויקט זה."
+            canEdit={canEdit}
             onChange={onChange}
           />
 
@@ -200,6 +215,7 @@ export function ProjectDetailScreen({ projectId, projects, teams, collapsed, onT
             entities={project.entities}
             teams={teams}
             emptyLabel="אין עדיין לקוחות מקושרים לפרויקט זה."
+            canEdit={canEdit}
             onChange={onChange}
           />
         </aside>

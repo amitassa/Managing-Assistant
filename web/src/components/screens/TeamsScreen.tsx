@@ -58,9 +58,11 @@ export function TeamsScreen({ projects, teams, sections, onOpenTeam, onChange }:
             קיבוץ פרויקטים ולו״זים לפי צוות בתוך הקבוצה
           </p>
         </div>
-        <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
-          {showForm ? "ביטול" : "צוות חדש"}
-        </button>
+        {mySections.length > 0 && (
+          <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
+            {showForm ? "ביטול" : "צוות חדש"}
+          </button>
+        )}
       </header>
 
       {error && <p className="ma-error">{error}</p>}

@@ -5,13 +5,14 @@ import { RECURRENCE_LABELS, formatDate, isPastOccurrence, nextOccurrence } from 
 
 interface Props {
   items: ScheduleItem[];
+  canEdit: boolean;
   onChange: () => void;
 }
 
 // "One item's occurrence panel open at a time" (matching the design's expanded: itemId |
 // null), scoped to this table rather than the whole project — the one-time table below has
 // its own, simpler rows with nothing to expand.
-export function RecurringScheduleTable({ items, onChange }: Props) {
+export function RecurringScheduleTable({ items, canEdit, onChange }: Props) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,13 +61,17 @@ export function RecurringScheduleTable({ items, onChange }: Props) {
         return (
           <div key={item.id} style={{ borderBottom: "1px solid var(--color-neutral-200)", padding: "18px 0", opacity: item.isEnded ? 0.55 : 1 }}>
             <div style={{ display: "flex", alignItems: "flex-start", gap: 13 }}>
-              <input
-                type="checkbox"
-                className="ma-check"
-                style={{ marginTop: 4 }}
-                checked={item.isInvited}
-                onChange={() => toggleInvited(item.id, item.isInvited)}
-              />
+              {/* The status pill to the right already states "זומן"/"טרם זומן", so a viewer
+                  loses only the control, never the information. */}
+              {canEdit && (
+                <input
+                  type="checkbox"
+                  className="ma-check"
+                  style={{ marginTop: 4 }}
+                  checked={item.isInvited}
+                  onChange={() => toggleInvited(item.id, item.isInvited)}
+                />
+              )}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
                   <span style={{ fontWeight: 600, fontSize: 15.5 }}>{item.title}</span>
@@ -103,12 +108,16 @@ export function RecurringScheduleTable({ items, onChange }: Props) {
                 <button className="ma-link" onClick={() => setExpandedId(expanded ? null : item.id)}>
                   מועדים ({item.occurrences.length})
                 </button>
-                <button className="ma-link" onClick={() => toggleEnded(item.id, item.isEnded)}>
-                  {item.isEnded ? "הפעלה מחדש" : "הפסקה"}
-                </button>
-                <button className="ma-link danger" onClick={() => removeItem(item.id)}>
-                  מחיקה
-                </button>
+                {canEdit && (
+                  <>
+                    <button className="ma-link" onClick={() => toggleEnded(item.id, item.isEnded)}>
+                      {item.isEnded ? "הפעלה מחדש" : "הפסקה"}
+                    </button>
+                    <button className="ma-link danger" onClick={() => removeItem(item.id)}>
+                      מחיקה
+                    </button>
+                  </>
+                )}
               </div>
             </div>
             {expanded && (

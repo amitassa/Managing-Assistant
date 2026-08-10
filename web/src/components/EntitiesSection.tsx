@@ -19,10 +19,11 @@ interface Props {
   entities: ProjectEntity[];
   teams: Team[];
   emptyLabel: string;
+  canEdit: boolean;
   onChange: () => void;
 }
 
-export function EntitiesSection({ projectId, title, types, entities, teams, emptyLabel, onChange }: Props) {
+export function EntitiesSection({ projectId, title, types, entities, teams, emptyLabel, canEdit, onChange }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [teamId, setTeamId] = useState<string>("");
@@ -67,14 +68,16 @@ export function EntitiesSection({ projectId, title, types, entities, teams, empt
     <div className="ma-card" style={{ padding: "22px 22px 18px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
         <h3 style={{ fontSize: 16, flex: 1 }}>{title}</h3>
-        <button className="ma-link" onClick={() => setShowForm((s) => !s)}>
-          {showForm ? "ביטול" : "הוספה"}
-        </button>
+        {canEdit && (
+          <button className="ma-link" onClick={() => setShowForm((s) => !s)}>
+            {showForm ? "ביטול" : "הוספה"}
+          </button>
+        )}
       </div>
 
       {error && <p className="ma-error">{error}</p>}
 
-      {showForm && (
+      {canEdit && showForm && (
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
           {types.length > 1 && (
             <select className="ma-select" value={entityType} onChange={(e) => setEntityType(e.target.value as EntityType)}>
@@ -141,9 +144,11 @@ export function EntitiesSection({ projectId, title, types, entities, teams, empt
               {/* Not shown in the handoff's static markup (only a header-level "הוספה" is
                   specified) — kept as an icon-only button so existing per-row delete isn't
                   silently lost while staying visually minimal. */}
-              <button className="ma-link danger" style={{ padding: 6 }} onClick={() => handleDelete(e.id)} title="מחיקה" aria-label="מחיקה">
-                <TrashIcon />
-              </button>
+              {canEdit && (
+                <button className="ma-link danger" style={{ padding: 6 }} onClick={() => handleDelete(e.id)} title="מחיקה" aria-label="מחיקה">
+                  <TrashIcon />
+                </button>
+              )}
             </div>
           );
         })

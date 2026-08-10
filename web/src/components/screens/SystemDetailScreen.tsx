@@ -3,6 +3,7 @@ import { api } from "../../api";
 import type { ProjectDetail, Section, System } from "../../api";
 import {
   RECURRENCE_LABELS,
+  canEditSection,
   deadlineState,
   formatDate,
   formatHours,
@@ -13,6 +14,7 @@ import {
   rankColor,
   weeklyHours,
 } from "../../lib/derived";
+import { useUser } from "../../user";
 import { NewProjectForm } from "../NewProjectForm";
 import { BackArrowIcon, ChevronIcon } from "../icons";
 
@@ -43,6 +45,7 @@ export function SystemDetailScreen({
   onBack,
   onChange,
 }: Props) {
+  const user = useUser();
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -50,6 +53,8 @@ export function SystemDetailScreen({
 
   const system = systems.find((s) => s.id === systemId);
   const sysProjects = projects.filter((p) => p.systemId === systemId);
+
+  const canEdit = system !== undefined && canEditSection(user, system.sectionId);
 
   if (!system) {
     return <p className="ma-muted">המערכת לא נמצאה.</p>;
@@ -140,15 +145,19 @@ export function SystemDetailScreen({
             {sysProjects.length} פרויקטים במערכת
           </p>
         </div>
-        <button className="ma-link" onClick={() => { setRenaming((v) => !v); setNameDraft(system.name); }}>
-          עריכת שם
-        </button>
-        <button className="ma-btn" onClick={() => setShowNewProject((v) => !v)}>
-          {showNewProject ? "ביטול" : "פרויקט חדש במערכת"}
-        </button>
+        {canEdit && (
+          <>
+            <button className="ma-link" onClick={() => { setRenaming((v) => !v); setNameDraft(system.name); }}>
+              עריכת שם
+            </button>
+            <button className="ma-btn" onClick={() => setShowNewProject((v) => !v)}>
+              {showNewProject ? "ביטול" : "פרויקט חדש במערכת"}
+            </button>
+          </>
+        )}
       </header>
 
-      {renaming && (
+      {canEdit && renaming && (
         <form
           onSubmit={saveRename}
           className="ma-card"
@@ -170,7 +179,7 @@ export function SystemDetailScreen({
         </form>
       )}
 
-      {showNewProject && (
+      {canEdit && showNewProject && (
         <NewProjectForm
           systems={systems}
           sections={sections}
@@ -398,9 +407,11 @@ export function SystemDetailScreen({
             {sysPending.map(({ item, epic, project }) => (
               <label
                 key={item.id}
-                style={{ display: "flex", alignItems: "center", gap: 11, padding: "10px 0", borderTop: "1px solid var(--color-neutral-200)", cursor: "pointer" }}
+                style={{ display: "flex", alignItems: "center", gap: 11, padding: "10px 0", borderTop: "1px solid var(--color-neutral-200)", cursor: canEdit ? "pointer" : "default" }}
               >
-                <input type="checkbox" className="ma-check" checked={false} onChange={() => toggleInvited(item.id, item.isInvited)} />
+                {canEdit && (
+                  <input type="checkbox" className="ma-check" checked={false} onChange={() => toggleInvited(item.id, item.isInvited)} />
+                )}
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ fontSize: 14, fontWeight: 600, display: "block" }}>{item.title}</span>
                   <span style={{ fontSize: 12.5, color: "var(--color-neutral-600)", display: "block" }}>{project.name}</span>

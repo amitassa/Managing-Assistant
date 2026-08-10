@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { api } from "../../api";
 import type { ProjectDetail } from "../../api";
-import { allScheduleItems } from "../../lib/derived";
+import { allScheduleItems, canEditSection } from "../../lib/derived";
 import { ContextChip } from "../ContextChip";
+import { useUser } from "../../user";
 
 interface Props {
   projects: ProjectDetail[];
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function InviteScreen({ projects, onChange }: Props) {
+  const user = useUser();
   const [error, setError] = useState<string | null>(null);
 
   const rows = allScheduleItems(projects)
@@ -52,12 +54,27 @@ export function InviteScreen({ projects, onChange }: Props) {
             {rows.map(({ item, epic, project }) => (
               <tr key={item.id} style={{ opacity: item.isInvited ? 0.5 : 1 }}>
                 <td>
-                  <input
-                    type="checkbox"
-                    className="ma-check"
-                    checked={item.isInvited}
-                    onChange={() => toggle(item.id, item.isInvited)}
-                  />
+                  {/* Here the checkbox is not just a control, it is the only place this table
+                      shows whether the item was convened — so a viewer gets the status as a
+                      pill instead of an empty cell. */}
+                  {canEditSection(user, project.system.sectionId) ? (
+                    <input
+                      type="checkbox"
+                      className="ma-check"
+                      checked={item.isInvited}
+                      onChange={() => toggle(item.id, item.isInvited)}
+                    />
+                  ) : (
+                    <span
+                      className="ma-pill"
+                      style={{
+                        background: item.isInvited ? "var(--color-neutral-200)" : "var(--color-accent-100)",
+                        color: item.isInvited ? "var(--color-neutral-800)" : "var(--color-accent-800)",
+                      }}
+                    >
+                      {item.isInvited ? "זומן" : "טרם"}
+                    </span>
+                  )}
                 </td>
                 <td>
                   <span style={{ fontWeight: 600, display: "block" }}>{item.title}</span>

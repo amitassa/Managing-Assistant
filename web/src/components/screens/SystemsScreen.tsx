@@ -49,9 +49,11 @@ export function SystemsScreen({ projects, systems, sections, onOpenSystem, onCha
           <h1 style={{ fontSize: 36, margin: "0 0 4px" }}>מערכות</h1>
           <p style={{ margin: 0, fontSize: 15, color: "var(--color-neutral-600)" }}>כל מערכת והעומס שהיא מייצרת</p>
         </div>
-        <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
-          {showForm ? "ביטול" : "מערכת חדשה"}
-        </button>
+        {mySections.length > 0 && (
+          <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
+            {showForm ? "ביטול" : "מערכת חדשה"}
+          </button>
+        )}
       </header>
 
       {error && <p className="ma-error">{error}</p>}
