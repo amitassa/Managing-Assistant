@@ -23,6 +23,12 @@ interface Props {
 export function AdminScreen({ sections, onChange }: Props) {
   const user = useUser();
   const mySections = editableSections(user, sections);
+  // UsersCard and SectionMembers each fetch their own data independently, but each shows a
+  // summary derived from the other (a user's row lists their section roles; a section's member
+  // picker lists which users are still unassigned). These two counters are the cross-refresh
+  // signal so a change on one side reaches the other without a manual page refresh.
+  const [usersVersion, setUsersVersion] = useState(0);
+  const [membershipsVersion, setMembershipsVersion] = useState(0);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24, maxWidth: 860 }}>
@@ -35,9 +41,15 @@ export function AdminScreen({ sections, onChange }: Props) {
 
       {user.isAdmin && <SectionsCard sections={sections} onChange={onChange} />}
 
-      <PermissionsCard sections={mySections} />
+      <PermissionsCard
+        sections={mySections}
+        usersVersion={usersVersion}
+        onMembershipsChanged={() => setMembershipsVersion((v) => v + 1)}
+      />
 
-      {user.isAdmin && <UsersCard />}
+      {user.isAdmin && (
+        <UsersCard onUsersChanged={() => setUsersVersion((v) => v + 1)} membershipsVersion={membershipsVersion} />
+      )}
 
       {user.isAdmin && <DangerZoneCard onChange={onChange} />}
     </div>
@@ -155,7 +167,15 @@ function SectionsCard({ sections, onChange }: { sections: Section[]; onChange: (
 
 // --- permissions ------------------------------------------------------------
 
-function PermissionsCard({ sections }: { sections: Section[] }) {
+function PermissionsCard({
+  sections,
+  usersVersion,
+  onMembershipsChanged,
+}: {
+  sections: Section[];
+  usersVersion: number;
+  onMembershipsChanged: () => void;
+}) {
   const user = useUser();
   const [sectionId, setSectionId] = useState<number | null>(sections[0]?.id ?? null);
 
@@ -189,7 +209,13 @@ function PermissionsCard({ sections }: { sections: Section[] }) {
 
       {/* Keyed by section so switching re-mounts and refetches, instead of briefly showing the
           previous section's members. */}
-      <SectionMembers key={active} sectionId={active} canAppointManager={user.isAdmin} />
+      <SectionMembers
+        key={active}
+        sectionId={active}
+        canAppointManager={user.isAdmin}
+        usersVersion={usersVersion}
+        onMembershipsChanged={onMembershipsChanged}
+      />
     </div>
   );
 }
@@ -197,9 +223,13 @@ function PermissionsCard({ sections }: { sections: Section[] }) {
 function SectionMembers({
   sectionId,
   canAppointManager,
+  usersVersion,
+  onMembershipsChanged,
 }: {
   sectionId: number;
   canAppointManager: boolean;
+  usersVersion: number;
+  onMembershipsChanged: () => void;
 }) {
   const [members, setMembers] = useState<SectionMember[] | null>(null);
   const [candidates, setCandidates] = useState<{ id: number; username: string }[]>([]);
@@ -226,13 +256,14 @@ function SectionMembers({
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sectionId]);
+  }, [sectionId, usersVersion]);
 
   async function run(action: () => Promise<unknown>) {
     setError(null);
     try {
       await action();
       await load();
+      onMembershipsChanged();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -325,7 +356,13 @@ function SectionMembers({
 
 // --- users ------------------------------------------------------------------
 
-function UsersCard() {
+function UsersCard({
+  onUsersChanged,
+  membershipsVersion,
+}: {
+  onUsersChanged: () => void;
+  membershipsVersion: number;
+}) {
   const me = useUser();
   const [users, setUsers] = useState<ManagedUser[] | null>(null);
   const [username, setUsername] = useState("");
@@ -345,7 +382,8 @@ function UsersCard() {
 
   useEffect(() => {
     load();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [membershipsVersion]);
 
   async function run(action: () => Promise<unknown>) {
     setError(null);
@@ -353,6 +391,7 @@ function UsersCard() {
     try {
       await action();
       await load();
+      onUsersChanged();
     } catch (err) {
       setError((err as Error).message);
     }
