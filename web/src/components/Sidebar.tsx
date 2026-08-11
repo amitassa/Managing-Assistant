@@ -1,4 +1,5 @@
-import { CURRENT_USER } from "../config";
+import { roleLabel } from "../lib/derived";
+import { useUser } from "../user";
 import type { Screen } from "../App";
 
 interface NavItem {
@@ -17,6 +18,7 @@ interface Props {
   teamsCount: number;
   dark: boolean;
   onToggleTheme: () => void;
+  onLogout: () => void;
 }
 
 export function Sidebar({
@@ -28,16 +30,22 @@ export function Sidebar({
   teamsCount,
   dark,
   onToggleTheme,
+  onLogout,
 }: Props) {
+  const user = useUser();
+
+  // A section manager gets the same entry as an admin — the screen itself shows them only the
+  // permissions block for their own sections. A viewer manages nothing and doesn't see it.
+  const canManage = user.isAdmin || user.sections.some((s) => s.role === "Manager");
+
   const items: NavItem[] = [
     { id: "dashboard", label: "צריכת זמן" },
     { id: "projects", label: "פרויקטים", badge: projectsCount },
     { id: "invite", label: "לזימון", badge: pendingCount, warn: pendingCount > 0 },
     { id: "systems", label: "מערכות", badge: systemsCount },
     { id: "teams", label: "צוותים", badge: teamsCount },
+    ...(canManage ? [{ id: "admin" as const, label: "ניהול" }] : []),
   ];
-
-  const today = new Date().toLocaleDateString("he-IL");
 
   return (
     <aside
@@ -58,7 +66,7 @@ export function Sidebar({
         <div style={{ font: "600 20px/1.2 var(--font-heading)", color: "#fff", letterSpacing: "-0.03em" }}>
           עוזר הניהול
         </div>
-        <div style={{ fontSize: 12.5, color: "var(--ma-side-muted)", marginTop: 2 }}>ניהול קבוצה</div>
+        <div style={{ fontSize: 12.5, color: "var(--ma-side-muted)", marginTop: 2 }}>ניהול מדורים</div>
       </div>
 
       <nav style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -100,23 +108,48 @@ export function Sidebar({
         </button>
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 11,
             padding: "14px 12px",
             borderRadius: 16,
             background: "var(--ma-side-card)",
           }}
         >
-          <span className="ma-avatar" style={{ background: "rgba(255,255,255,.16)", color: "#fff" }}>
-            {CURRENT_USER.name.trim().charAt(0)}
-          </span>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 600, color: "#fff", fontSize: 14 }}>{CURRENT_USER.name}</div>
-            <div style={{ fontSize: 12, color: "var(--ma-side-muted)" }}>
-              {CURRENT_USER.role} · {today}
+          {/* The user card is the button into "החשבון שלי" — it is already the one place the
+              signed-in identity is shown, so it needs no separate nav entry. */}
+          <button
+            onClick={() => onNavigate("account")}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 11,
+              width: "100%",
+              background: "none",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              textAlign: "inherit",
+              font: "inherit",
+            }}
+          >
+            <span className="ma-avatar" style={{ background: "rgba(255,255,255,.16)", color: "#fff" }}>
+              {user.username.trim().charAt(0)}
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600, color: "#fff", fontSize: 14 }}>{user.username}</div>
+              <div style={{ fontSize: 12, color: "var(--ma-side-muted)" }}>{roleLabel(user)}</div>
             </div>
-          </div>
+          </button>
+          <button
+            className="ma-link"
+            onClick={onLogout}
+            style={{
+              marginBlockStart: 10,
+              color: "var(--ma-side-muted)",
+              fontSize: 12.5,
+              padding: 0,
+            }}
+          >
+            התנתקות
+          </button>
         </div>
       </div>
     </aside>

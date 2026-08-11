@@ -1,5 +1,6 @@
 import { describe, test, expect } from "vitest";
-import { deadlineState, projectsForTeam, teamsForProject, weeklyHours } from "../src/lib/derived";
+import { canEditSection, deadlineState, projectsForTeam, teamsForProject, weeklyHours } from "../src/lib/derived";
+import type { CurrentUser } from "../src/api";
 import { makeEntity, makeProjectDetail, makeScheduleItem, makeTeam } from "./fixtures";
 
 // Anchored at local midnight to match derived.ts's startOfToday() exactly — anchoring at
@@ -134,7 +135,7 @@ describe("teamsForProject / projectsForTeam", () => {
 
   test("Dept/Client entities are not counted as team membership", () => {
     const project = makeProjectDetail({
-      entities: [makeEntity({ entityType: "Dept", name: "מדור" }), makeEntity({ entityType: "Client", name: "לקוח" })],
+      entities: [makeEntity({ entityType: "Dept", name: "מחלקה" }), makeEntity({ entityType: "Client", name: "לקוח" })],
     });
 
     expect(teamsForProject(project)).toEqual([]);
@@ -143,5 +144,35 @@ describe("teamsForProject / projectsForTeam", () => {
   test("a team with no linked projects returns an empty list, not every project", () => {
     const project = makeProjectDetail({ entities: [] });
     expect(projectsForTeam([project], 999)).toEqual([]);
+  });
+});
+
+describe("canEditSection", () => {
+  const manager: CurrentUser = {
+    id: 1,
+    username: "manager",
+    isAdmin: false,
+    sections: [
+      { id: 10, name: "מדור א", role: "Manager" },
+      { id: 20, name: "מדור ב", role: "Viewer" },
+    ],
+  };
+
+  test("an admin may edit any section, including one they have no membership in", () => {
+    const admin: CurrentUser = { id: 2, username: "admin", isAdmin: true, sections: [] };
+    expect(canEditSection(admin, 999)).toBe(true);
+  });
+
+  test("a manager may edit the section they manage", () => {
+    expect(canEditSection(manager, 10)).toBe(true);
+  });
+
+  // The whole point of the split: viewing a section is not editing it.
+  test("a viewer role does not grant editing, even in a section they can see", () => {
+    expect(canEditSection(manager, 20)).toBe(false);
+  });
+
+  test("a section with no grant at all is not editable", () => {
+    expect(canEditSection(manager, 30)).toBe(false);
   });
 });

@@ -4,10 +4,11 @@ import type { ScheduleItem } from "../api";
 
 interface Props {
   items: ScheduleItem[];
+  canEdit: boolean;
   onChange: () => void;
 }
 
-export function OneTimeScheduleTable({ items, onChange }: Props) {
+export function OneTimeScheduleTable({ items, canEdit, onChange }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   if (items.length === 0) {
@@ -42,13 +43,17 @@ export function OneTimeScheduleTable({ items, onChange }: Props) {
             key={item.id}
             style={{ borderBottom: "1px solid var(--color-neutral-200)", padding: "18px 0", display: "flex", alignItems: "flex-start", gap: 13 }}
           >
-            <input
-              type="checkbox"
-              className="ma-check"
-              style={{ marginTop: 4 }}
-              checked={item.isInvited}
-              onChange={() => toggle(item.id, item.isInvited)}
-            />
+            {/* Hidden rather than disabled — the status pill beside the title already says
+                whether it was convened. */}
+            {canEdit && (
+              <input
+                type="checkbox"
+                className="ma-check"
+                style={{ marginTop: 4 }}
+                checked={item.isInvited}
+                onChange={() => toggle(item.id, item.isInvited)}
+              />
+            )}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
                 <span style={{ fontWeight: 600, fontSize: 15.5 }}>{item.title}</span>
@@ -75,9 +80,11 @@ export function OneTimeScheduleTable({ items, onChange }: Props) {
                 </span>
               </div>
             </div>
-            <button className="ma-link danger" onClick={() => remove(item.id)}>
-              מחיקה
-            </button>
+            {canEdit && (
+              <button className="ma-link danger" onClick={() => remove(item.id)}>
+                מחיקה
+              </button>
+            )}
           </div>
         );
       })}

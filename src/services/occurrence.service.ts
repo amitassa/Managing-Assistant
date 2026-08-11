@@ -116,9 +116,19 @@ export async function ensureUpcomingOccurrencesForProject(projectId: number): Pr
 // Same as ensureUpcomingOccurrencesForProject, but across every project in one read + one
 // write — used by GET /api/projects/full, which (unlike GET /api/projects/:id) needs every
 // project's occurrences current at once rather than just one.
-export async function ensureUpcomingOccurrencesForAllProjects(): Promise<void> {
+//
+// `sectionIds` narrows it to the caller's visible sections, so a viewer's read doesn't write
+// bookkeeping rows into another section's data. Omitted or null means every section, which is
+// what an admin gets.
+export async function ensureUpcomingOccurrencesForAllProjects(
+  sectionIds?: number[] | null
+): Promise<void> {
   const items = await prisma.scheduleItem.findMany({
-    where: { scheduleType: "Recurring", isEnded: false },
+    where: {
+      scheduleType: "Recurring",
+      isEnded: false,
+      ...(sectionIds ? { epic: { project: { system: { sectionId: { in: sectionIds } } } } } : {}),
+    },
     include: { occurrences: true },
   });
 

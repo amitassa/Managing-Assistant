@@ -3,6 +3,7 @@ import { api } from "../../api";
 import type { ProjectDetail, System, Team } from "../../api";
 import {
   RECURRENCE_LABELS,
+  canEditSection,
   deadlineState,
   formatDate,
   formatHours,
@@ -14,6 +15,7 @@ import {
   rankColor,
   weeklyHours,
 } from "../../lib/derived";
+import { useUser } from "../../user";
 import { BackArrowIcon, ChevronIcon, PencilIcon } from "../icons";
 
 const ACCENT = "var(--color-accent-700)";
@@ -43,6 +45,7 @@ export function TeamDetailScreen({
   onBack,
   onChange,
 }: Props) {
+  const user = useUser();
   const [error, setError] = useState<string | null>(null);
   const [showSystemPicker, setShowSystemPicker] = useState(false);
   const [systemChoice, setSystemChoice] = useState("");
@@ -51,6 +54,8 @@ export function TeamDetailScreen({
 
   const team = teams.find((t) => t.id === teamId);
   const teamProjects = projectsForTeam(projects, teamId);
+
+  const canEdit = team !== undefined && canEditSection(user, team.sectionId);
 
   if (!team) {
     return <p className="ma-muted">הצוות לא נמצא.</p>;
@@ -115,7 +120,11 @@ export function TeamDetailScreen({
     }
   }
 
-  const availableSystems = systems.filter((s) => !team.systems.some((linked) => linked.id === s.id));
+  // Restricted to this team's own section: the server refuses a cross-section link, so
+  // offering one would only produce a 400 the user can do nothing about.
+  const availableSystems = systems.filter(
+    (s) => s.sectionId === team.sectionId && !team.systems.some((linked) => linked.id === s.id)
+  );
 
   // Every axis across every project associated with this team, flattened for one shared
   // section — a project (and so its epics) can appear under more than one team.
@@ -176,20 +185,22 @@ export function TeamDetailScreen({
             <span style={{ fontSize: 14, color: "var(--color-neutral-700)" }}>
               ראש צוות: <strong>{team.leadName ?? "לא הוגדר"}</strong>
             </span>
-            <button
-              className="ma-link"
-              onClick={() => {
-                setEditingLead((v) => !v);
-                setLeadDraft(team.leadName ?? "");
-              }}
-              title="עריכת ראש צוות"
-              aria-label="עריכת ראש צוות"
-              style={{ padding: 4 }}
-            >
-              <PencilIcon />
-            </button>
+            {canEdit && (
+              <button
+                className="ma-link"
+                onClick={() => {
+                  setEditingLead((v) => !v);
+                  setLeadDraft(team.leadName ?? "");
+                }}
+                title="עריכת ראש צוות"
+                aria-label="עריכת ראש צוות"
+                style={{ padding: 4 }}
+              >
+                <PencilIcon />
+              </button>
+            )}
           </div>
-          {editingLead && (
+          {canEdit && editingLead && (
             <form onSubmit={saveLead} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
               <input
                 className="ma-input"
@@ -207,9 +218,11 @@ export function TeamDetailScreen({
             </form>
           )}
         </div>
-        <button className="ma-link danger" onClick={handleDeleteTeam}>
-          מחיקת צוות
-        </button>
+        {canEdit && (
+          <button className="ma-link danger" onClick={handleDeleteTeam}>
+            מחיקת צוות
+          </button>
+        )}
       </header>
 
       {/* Purely informational — doesn't affect the KPIs/rollup below, which stay driven
@@ -225,23 +238,27 @@ export function TeamDetailScreen({
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--color-neutral-700)" }}
               >
                 {s.name}
-                <button
-                  onClick={() => removeSystem(s.id)}
-                  title="הסרה"
-                  aria-label={`הסרת אחריות על ${s.name}`}
-                  style={{ border: 0, background: "transparent", color: "var(--color-neutral-500)", cursor: "pointer", padding: 0, fontSize: 13, lineHeight: 1 }}
-                >
-                  ×
-                </button>
+                {canEdit && (
+                  <button
+                    onClick={() => removeSystem(s.id)}
+                    title="הסרה"
+                    aria-label={`הסרת אחריות על ${s.name}`}
+                    style={{ border: 0, background: "transparent", color: "var(--color-neutral-500)", cursor: "pointer", padding: 0, fontSize: 13, lineHeight: 1 }}
+                  >
+                    ×
+                  </button>
+                )}
               </span>
             ))}
             {team.systems.length === 0 && <span className="ma-muted">הצוות עדיין לא אחראי על אף מערכת.</span>}
           </div>
-          <button className="ma-link" onClick={() => setShowSystemPicker((v) => !v)}>
-            {showSystemPicker ? "ביטול" : "הוספה"}
-          </button>
+          {canEdit && (
+            <button className="ma-link" onClick={() => setShowSystemPicker((v) => !v)}>
+              {showSystemPicker ? "ביטול" : "הוספה"}
+            </button>
+          )}
         </div>
-        {showSystemPicker && (
+        {canEdit && showSystemPicker && (
           <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
             {availableSystems.length === 0 ? (
               <p className="ma-muted">הצוות כבר אחראי על כל המערכות הקיימות.</p>
@@ -491,7 +508,9 @@ export function TeamDetailScreen({
                 key={item.id}
                 style={{ display: "flex", alignItems: "center", gap: 11, padding: "10px 0", borderTop: "1px solid var(--color-neutral-200)", cursor: "pointer" }}
               >
-                <input type="checkbox" className="ma-check" checked={false} onChange={() => toggleInvited(item.id, item.isInvited)} />
+                {canEdit && (
+                  <input type="checkbox" className="ma-check" checked={false} onChange={() => toggleInvited(item.id, item.isInvited)} />
+                )}
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ fontSize: 14, fontWeight: 600, display: "block" }}>{item.title}</span>
                   <span style={{ fontSize: 12.5, color: "var(--color-neutral-600)", display: "block" }}>{project.name}</span>

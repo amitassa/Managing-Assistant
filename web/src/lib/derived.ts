@@ -6,16 +6,37 @@
 // occurrence dates come from the already-fetched ScheduleOccurrence rows, never faked here.
 
 import type {
+  CurrentUser,
   DeadlineHistoryEntry,
   Epic,
   ProjectDetail,
   RecurrenceRule,
+  Section,
   ScheduleItem,
   ScheduleOccurrence,
   Team,
 } from "../api";
 
 export const WEEKLY_CAPACITY_HOURS = 40;
+
+// The authorization question the UI actually asks, and it is per-object rather than global:
+// the same screen can list rows from a section this user manages next to rows from one they
+// only view. The server enforces the same rule independently — this only decides what to
+// render.
+export function canEditSection(user: CurrentUser, sectionId: number): boolean {
+  return user.isAdmin || user.sections.some((s) => s.id === sectionId && s.role === "Manager");
+}
+
+export function editableSections(user: CurrentUser, sections: Section[]): Section[] {
+  return sections.filter((s) => canEditSection(user, s.id));
+}
+
+// A user's single headline role, for display only. Section managers who also view other
+// sections are still just "מנהל מדור" — the per-section detail lives in AccountScreen.
+export function roleLabel(user: CurrentUser): string {
+  if (user.isAdmin) return "מנהל מערכת";
+  return user.sections.some((s) => s.role === "Manager") ? "מנהל מדור" : "צופה";
+}
 
 export type RangeId = "week" | "two" | "month" | "quarter";
 

@@ -11,6 +11,7 @@ import {
 import { RECURRENCE_RULES, SCHEDULE_TYPES } from "../lib/constants";
 import { cancelFutureOccurrences, ensureUpcomingOccurrences } from "../services/occurrence.service";
 import { withNotFoundOn404 } from "../lib/prismaErrors";
+import { requireSectionEdit } from "../services/authorization.service";
 
 const occurrencesOrder = { occurrences: { orderBy: { occurrenceDate: "asc" as const } } };
 
@@ -21,6 +22,8 @@ epicScheduleItemsRouter.post(
   "/",
   asyncHandler(async (req, res) => {
     const epicId = requireId(req.params.epicId, "מזהה ציר");
+    await requireSectionEdit(req, { kind: "epic", id: epicId }, `ציר עם מזהה ${epicId} לא נמצא`);
+
     const body = req.body ?? {};
     const scheduleType = requireOneOf(body.scheduleType, SCHEDULE_TYPES, "סוג הלו\"ז");
     // Only Recurring items have a recurrence — required and validated for them, ignored
@@ -68,6 +71,8 @@ scheduleItemsRouter.patch(
   "/:id",
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id, "מזהה פריט לו\"ז");
+    await requireSectionEdit(req, { kind: "scheduleItem", id }, `פריט לו"ז עם מזהה ${id} לא נמצא`);
+
     const body = req.body ?? {};
 
     const data: { isInvited?: boolean; isEnded?: boolean } = {};
@@ -99,6 +104,8 @@ scheduleItemsRouter.delete(
   "/:id",
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id, "מזהה פריט לו\"ז");
+    await requireSectionEdit(req, { kind: "scheduleItem", id }, `פריט לו"ז עם מזהה ${id} לא נמצא`);
+
     await withNotFoundOn404(
       () => prisma.scheduleItem.delete({ where: { id } }),
       `פריט לו"ז עם מזהה ${id} לא נמצא`

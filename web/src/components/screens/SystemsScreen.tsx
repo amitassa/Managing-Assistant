@@ -1,29 +1,41 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../../api";
-import type { ProjectDetail, System } from "../../api";
-import { formatHours, initial, projectHours, projectPending } from "../../lib/derived";
+import type { ProjectDetail, Section, System } from "../../api";
+import { editableSections, formatHours, initial, projectHours, projectPending } from "../../lib/derived";
+import { SearchFilter, useSearchFilter } from "../SearchFilter";
+import { SectionPicker } from "../SectionPicker";
+import { useUser } from "../../user";
 
 interface Props {
   projects: ProjectDetail[];
   systems: System[];
+  sections: Section[];
   onOpenSystem: (id: number) => void;
   onChange: () => void;
 }
 
 const ACCENT = "var(--color-accent-700)";
 
-export function SystemsScreen({ projects, systems, onOpenSystem, onChange }: Props) {
+export function SystemsScreen({ projects, systems, sections, onOpenSystem, onChange }: Props) {
+  const user = useUser();
+  const mySections = editableSections(user, sections);
+
+  const sectionFilter = useSearchFilter(sections);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
+  const [sectionId, setSectionId] = useState<number | null>(mySections[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const visibleSystems = systems.filter((s) => sectionFilter.matches(s.sectionId));
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (sectionId === null) return;
     setSubmitting(true);
     setError(null);
     try {
-      await api.createSystem(name);
+      await api.createSystem(name, sectionId);
       setName("");
       setShowForm(false);
       onChange();
@@ -41,9 +53,22 @@ export function SystemsScreen({ projects, systems, onOpenSystem, onChange }: Pro
           <h1 style={{ fontSize: 36, margin: "0 0 4px" }}>מערכות</h1>
           <p style={{ margin: 0, fontSize: 15, color: "var(--color-neutral-600)" }}>כל מערכת והעומס שהיא מייצרת</p>
         </div>
-        <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
-          {showForm ? "ביטול" : "מערכת חדשה"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <SearchFilter
+            items={sections}
+            label="סינון לפי מדור"
+            placeholder="הקלדת שם מדור..."
+            open={sectionFilter.open}
+            query={sectionFilter.query}
+            onToggle={sectionFilter.toggle}
+            onQueryChange={sectionFilter.setQuery}
+          />
+          {mySections.length > 0 && (
+            <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
+              {showForm ? "ביטול" : "מערכת חדשה"}
+            </button>
+          )}
+        </div>
       </header>
 
       {error && <p className="ma-error">{error}</p>}
@@ -62,14 +87,16 @@ export function SystemsScreen({ projects, systems, onOpenSystem, onChange }: Pro
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <button type="submit" className="ma-btn" disabled={submitting}>
+          <SectionPicker sections={mySections} value={sectionId} onChange={setSectionId} />
+          <button type="submit" className="ma-btn" disabled={submitting || sectionId === null}>
             {submitting ? "שומר..." : "שמירה"}
           </button>
+          {sectionId === null && <span className="ma-muted">אין לך מדור שבו ניתן ליצור מערכת.</span>}
         </form>
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 16 }}>
-        {systems.map((s) => {
+        {visibleSystems.map((s) => {
           const sysProjects = projects.filter((p) => p.systemId === s.id);
           const hours = sysProjects.reduce((sum, p) => sum + projectHours(p), 0);
           const pending = sysProjects.reduce((sum, p) => sum + projectPending(p), 0);
@@ -138,7 +165,7 @@ export function SystemsScreen({ projects, systems, onOpenSystem, onChange }: Pro
             </div>
           );
         })}
-        {systems.length === 0 && <p className="ma-muted">אין עדיין מערכות.</p>}
+        {visibleSystems.length === 0 && <p className="ma-muted">אין עדיין מערכות.</p>}
       </div>
     </div>
   );

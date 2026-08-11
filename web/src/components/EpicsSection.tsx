@@ -12,6 +12,7 @@ interface EpicsSectionProps {
   projectName: string;
   epics: Epic[];
   collapsed: Record<string, boolean>;
+  canEdit: boolean;
   onToggleEpic: (epicName: string) => void;
   onChange: () => void;
 }
@@ -22,6 +23,7 @@ export function EpicsSection({
   projectName,
   epics,
   collapsed,
+  canEdit,
   onToggleEpic,
   onChange,
 }: EpicsSectionProps) {
@@ -61,14 +63,16 @@ export function EpicsSection({
         <h2 style={{ fontSize: 22, flex: 1 }}>
           צירים · {formatHours(totalHours)} שבועיות
         </h2>
-        <button className="ma-btn" onClick={() => setShowForm((s) => !s)}>
-          {showForm ? "ביטול" : "ציר חדש"}
-        </button>
+        {canEdit && (
+          <button className="ma-btn" onClick={() => setShowForm((s) => !s)}>
+            {showForm ? "ביטול" : "ציר חדש"}
+          </button>
+        )}
       </div>
 
       {error && <p className="ma-error">{error}</p>}
 
-      {showForm && (
+      {canEdit && showForm && (
         <form onSubmit={handleSubmit} className="ma-card" style={{ padding: "18px 20px", display: "flex", gap: 10, flexWrap: "wrap" }}>
           <input className="ma-input" style={{ flex: 1, minWidth: 160 }} placeholder="שם הציר" required value={name} onChange={(e) => setName(e.target.value)} />
           <input
@@ -94,6 +98,7 @@ export function EpicsSection({
             projectName={projectName}
             epic={epic}
             open={!collapsed[`${projectId}|${epic.name}`]}
+            canEdit={canEdit}
             onToggle={() => onToggleEpic(epic.name)}
             onDelete={() => handleDeleteEpic(epic.id)}
             onChange={onChange}
@@ -109,6 +114,7 @@ function EpicCard({
   projectName,
   epic,
   open,
+  canEdit,
   onToggle,
   onDelete,
   onChange,
@@ -117,6 +123,7 @@ function EpicCard({
   projectName: string;
   epic: Epic;
   open: boolean;
+  canEdit: boolean;
   onToggle: () => void;
   onDelete: () => void;
   onChange: () => void;
@@ -183,19 +190,23 @@ function EpicCard({
         <div className="ma-pill" style={{ background: "var(--color-neutral-100)", color: "var(--color-neutral-800)" }}>
           <span className="ma-num">{formatHours(epicHours(epic))}</span> שבועיות
         </div>
-        <button className="ma-link" style={{ background: "var(--color-neutral-100)" }} onClick={() => setShowForm((s) => !s)}>
-          {showForm ? "ביטול" : "הוספת לו״ז"}
-        </button>
-        <button className="ma-link danger" onClick={onDelete}>
-          מחיקה
-        </button>
+        {canEdit && (
+          <>
+            <button className="ma-link" style={{ background: "var(--color-neutral-100)" }} onClick={() => setShowForm((s) => !s)}>
+              {showForm ? "ביטול" : "הוספת לו״ז"}
+            </button>
+            <button className="ma-link danger" onClick={onDelete}>
+              מחיקה
+            </button>
+          </>
+        )}
       </div>
 
       {open && (
         <div style={{ padding: "6px 24px 20px" }}>
           {error && <p className="ma-error">{error}</p>}
 
-          {showForm && (
+          {canEdit && showForm && (
             <form onSubmit={handleSubmit} className="ma-card" style={{ padding: "16px 18px", margin: "16px 0", display: "flex", gap: 10, flexWrap: "wrap" }}>
               <input className="ma-input" style={{ flex: 1, minWidth: 140 }} placeholder="כותרת" required value={title} onChange={(e) => setTitle(e.target.value)} />
               <input className="ma-input" style={{ flex: 1, minWidth: 140 }} placeholder="מטרה" required value={purpose} onChange={(e) => setPurpose(e.target.value)} />
@@ -238,10 +249,10 @@ function EpicCard({
           )}
 
           <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-neutral-600)", padding: "16px 0 2px" }}>מחזורי</div>
-          <RecurringScheduleTable items={recurringItems} onChange={onChange} />
+          <RecurringScheduleTable items={recurringItems} canEdit={canEdit} onChange={onChange} />
 
           <div style={{ fontSize: 12, fontWeight: 600, color: "var(--color-neutral-600)", padding: "18px 0 2px" }}>חד-פעמי</div>
-          <OneTimeScheduleTable items={oneTimeItems} onChange={onChange} />
+          <OneTimeScheduleTable items={oneTimeItems} canEdit={canEdit} onChange={onChange} />
         </div>
       )}
     </section>

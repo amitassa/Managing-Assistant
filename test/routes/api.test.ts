@@ -1,16 +1,36 @@
 import { test, describe, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { apiRequest, startTestServer, type TestServer } from "../helpers/server";
-import { createEpic, createProject, disconnectDb, migrateTestDb, resetDb } from "../helpers/db";
+import { apiRequest, loginAs, setDefaultCookie, startTestServer, type TestServer } from "../helpers/server";
+import {
+  createEpic,
+  createProject,
+  createSection,
+  disconnectDb,
+  ensureTestAdmin,
+  migrateTestDb,
+  resetDb,
+  TEST_ADMIN,
+} from "../helpers/db";
 
 let server: TestServer;
+// Every system and team belongs to a section, and resetDb wipes sections, so each test gets a
+// fresh one. Shared by all the fixtures below so systems and teams land in the same section —
+// which is what the cross-section link rules expect.
+let sectionId: number;
 
 before(async () => {
   migrateTestDb();
   server = await startTestServer();
+  // These tests are about the resource routes, not about who may call them — so they all run
+  // as an admin. Authorization itself is covered in test/routes/authorization.test.ts.
+  await ensureTestAdmin();
+  setDefaultCookie(await loginAs(server, TEST_ADMIN.username, TEST_ADMIN.password));
 });
 
-beforeEach(resetDb);
+beforeEach(async () => {
+  await resetDb();
+  sectionId = (await createSection()).id;
+});
 
 after(async () => {
   await server.close();
@@ -28,6 +48,56 @@ describe("GET /health", () => {
     assert.equal(res.status, 200);
     assertHebrewJson(res.contentType);
     assert.equal(res.body.status, "ok");
+  });
+});
+
+// Guards the single apiRouter.use(requireAuth) line. Enumerated rather than derived, so a
+// route added later without thinking about auth shows up as a gap here.
+describe("the session requirement", () => {
+  const PROTECTED: [string, string][] = [
+    ["GET", "/api/projects"],
+    ["GET", "/api/projects/full"],
+    ["GET", "/api/projects/1"],
+    ["GET", "/api/projects/1/capacity"],
+    ["POST", "/api/projects"],
+    ["PUT", "/api/projects/1"],
+    ["POST", "/api/projects/1/deadline"],
+    ["POST", "/api/projects/1/epics"],
+    ["DELETE", "/api/epics/1"],
+    ["POST", "/api/projects/1/entities"],
+    ["DELETE", "/api/entities/1"],
+    ["POST", "/api/epics/1/schedule-items"],
+    ["PATCH", "/api/schedule-items/1"],
+    ["DELETE", "/api/schedule-items/1"],
+    ["GET", "/api/systems"],
+    ["POST", "/api/systems"],
+    ["PATCH", "/api/systems/1"],
+    ["GET", "/api/teams"],
+    ["POST", "/api/teams"],
+    ["PATCH", "/api/teams/1/lead"],
+    ["DELETE", "/api/teams/1"],
+    ["POST", "/api/teams/1/systems"],
+    ["DELETE", "/api/teams/1/systems/1"],
+  ];
+
+  for (const [method, path] of PROTECTED) {
+    test(`401s on ${method} ${path} without a session`, async () => {
+      const res = await apiRequest<{ error: string }>(server.url(path), {
+        method,
+        // Empty string beats the default admin cookie without supplying a real one.
+        headers: { Cookie: "" },
+        ...(method === "GET" || method === "DELETE" ? {} : { body: "{}" }),
+      });
+      assert.equal(res.status, 401, `${method} ${path} should require a session`);
+      assert.equal(res.body.error, "נדרשת התחברות");
+    });
+  }
+
+  test("leaves /health open — it must answer before anyone can log in", async () => {
+    const res = await apiRequest<{ status: string }>(server.url("/health"), {
+      headers: { Cookie: "" },
+    });
+    assert.equal(res.status, 200);
   });
 });
 
@@ -117,7 +187,7 @@ describe("GET /api/projects/full", () => {
     });
     await apiRequest(server.url(`/api/projects/${project.id}/entities`), {
       method: "POST",
-      body: JSON.stringify({ name: "מדור א", roleInProject: "פיתוח", entityType: "Dept" }),
+      body: JSON.stringify({ name: "מחלקה א", roleInProject: "פיתוח", entityType: "Dept" }),
     });
 
     const res = await apiRequest<
@@ -236,7 +306,7 @@ describe("POST /api/projects/:id/entities", () => {
     const { project } = await createProjectWithEpic();
     const res = await apiRequest<{ id: number; projectId: number; entityType: string }>(
       server.url(`/api/projects/${project.id}/entities`),
-      { method: "POST", body: JSON.stringify({ name: "מדור א", roleInProject: "פיתוח", entityType: "Dept" }) }
+      { method: "POST", body: JSON.stringify({ name: "מחלקה א", roleInProject: "פיתוח", entityType: "Dept" }) }
     );
 
     assert.equal(res.status, 201);
@@ -681,7 +751,7 @@ describe("GET /api/projects/:id/capacity", () => {
 async function createSystem(name = `מערכת ${Math.random().toString(36).slice(2, 8)}`) {
   const res = await apiRequest<{ id: number; name: string }>(server.url("/api/systems"), {
     method: "POST",
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, sectionId }),
   });
   assert.equal(res.status, 201, `fixture setup failed: ${JSON.stringify(res.body)}`);
   return res.body;
@@ -690,7 +760,7 @@ async function createSystem(name = `מערכת ${Math.random().toString(36).slic
 async function createTeam(name = `צוות ${Math.random().toString(36).slice(2, 8)}`) {
   const res = await apiRequest<{ id: number; name: string }>(server.url("/api/teams"), {
     method: "POST",
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, sectionId }),
   });
   assert.equal(res.status, 201, `fixture setup failed: ${JSON.stringify(res.body)}`);
   return res.body;
@@ -724,7 +794,7 @@ function validScheduleItemBody(scheduleType: "OneTime" | "Recurring") {
 // Goes through the DB helpers directly (not the API) purely for setup speed/brevity — the
 // routes under test are the ones exercised in each `test()` body, not these fixtures.
 async function createProjectWithEpic() {
-  const project = await createProject();
+  const project = await createProject({ sectionId });
   const epic = await createEpic(project.id);
   return { project, epic };
 }

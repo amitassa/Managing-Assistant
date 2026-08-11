@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api";
-import type { System } from "../api";
+import type { Section, System } from "../api";
+import { editableSections } from "../lib/derived";
+import { SectionPicker } from "./SectionPicker";
+import { useUser } from "../user";
 
 const NEW_SYSTEM_VALUE = "__new__";
 
@@ -17,6 +20,7 @@ const emptyForm = {
 
 interface Props {
   systems: System[];
+  sections: Section[];
   defaultSystemId?: number;
   onCreated: (projectId: number) => void;
   onCancel: () => void;
@@ -25,10 +29,16 @@ interface Props {
 // Reused by the Projects screen's "פרויקט חדש" and System Detail's "פרויקט חדש במערכת"
 // (via defaultSystemId) — the handoff's static markup doesn't specify an expanded-form
 // layout, so this mirrors the fields the app already collected before this redesign.
-export function NewProjectForm({ systems, defaultSystemId, onCreated, onCancel }: Props) {
+export function NewProjectForm({ systems, sections, defaultSystemId, onCreated, onCancel }: Props) {
+  const user = useUser();
+  const mySections = editableSections(user, sections);
+
   const [form, setForm] = useState(emptyForm);
   const [systemChoice, setSystemChoice] = useState<string>(defaultSystemId ? String(defaultSystemId) : "");
   const [newSystemName, setNewSystemName] = useState("");
+  // Only consulted when creating a system inline; picking an existing system takes its section
+  // with it.
+  const [newSystemSectionId, setNewSystemSectionId] = useState<number | null>(mySections[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +49,8 @@ export function NewProjectForm({ systems, defaultSystemId, onCreated, onCancel }
     try {
       let systemId: number;
       if (systemChoice === NEW_SYSTEM_VALUE) {
-        const created = await api.createSystem(newSystemName);
+        if (newSystemSectionId === null) throw new Error("אין לך מדור שבו ניתן ליצור מערכת.");
+        const created = await api.createSystem(newSystemName, newSystemSectionId);
         systemId = created.id;
       } else {
         systemId = Number(systemChoice);
@@ -86,13 +97,20 @@ export function NewProjectForm({ systems, defaultSystemId, onCreated, onCancel }
           <option value={NEW_SYSTEM_VALUE}>+ מערכת חדשה</option>
         </select>
         {systemChoice === NEW_SYSTEM_VALUE && (
-          <input
-            className="ma-input"
-            placeholder="שם המערכת החדשה"
-            required
-            value={newSystemName}
-            onChange={(e) => setNewSystemName(e.target.value)}
-          />
+          <>
+            <input
+              className="ma-input"
+              placeholder="שם המערכת החדשה"
+              required
+              value={newSystemName}
+              onChange={(e) => setNewSystemName(e.target.value)}
+            />
+            <SectionPicker
+              sections={mySections}
+              value={newSystemSectionId}
+              onChange={setNewSystemSectionId}
+            />
+          </>
         )}
       </div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

@@ -1,5 +1,5 @@
-import { describe, test, expect } from "vitest";
-import { computeCapacity } from "../src/api";
+import { describe, test, expect, afterEach } from "vitest";
+import { api, computeCapacity, UnauthorizedError } from "../src/api";
 import { makeEpic, makeProjectDetail, makeScheduleItem } from "./fixtures";
 
 describe("computeCapacity", () => {
@@ -53,5 +53,35 @@ describe("computeCapacity", () => {
     const capacity = computeCapacity(makeProjectDetail({ epics: [] }));
     expect(capacity.epics).toHaveLength(0);
     expect(capacity.totalWeeklyHours).toBe(0);
+  });
+});
+
+describe("request error mapping", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  function respondWith(status: number, body: unknown) {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      })) as typeof fetch;
+  }
+
+  // App keys the "back to the login screen" decision off this class, so a 401 that arrived as
+  // a plain Error would strand the user on a screen that can no longer load.
+  test("throws UnauthorizedError on 401, carrying the server's Hebrew message", async () => {
+    respondWith(401, { error: "נדרשת התחברות" });
+    await expect(api.listProjects()).rejects.toThrow(UnauthorizedError);
+    await expect(api.listProjects()).rejects.toThrow("נדרשת התחברות");
+  });
+
+  test("throws a plain Error on other failures, so they stay inline", async () => {
+    respondWith(403, { error: "אין לך הרשאת עריכה במדור זה" });
+    await expect(api.listProjects()).rejects.toThrow("אין לך הרשאת עריכה במדור זה");
+    await expect(api.listProjects()).rejects.not.toThrow(UnauthorizedError);
   });
 });

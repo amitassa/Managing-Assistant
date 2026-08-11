@@ -2,15 +2,48 @@ export type EntityType = "Team" | "Dept" | "Client";
 export type ScheduleType = "OneTime" | "Recurring";
 export type RecurrenceRule = "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY";
 
+export type SectionRole = "Manager" | "Viewer";
+
+export interface Section {
+  id: number;
+  name: string;
+  // The caller's own role in this section, or null for an admin (who has no membership row
+  // anywhere yet sees everything). Comes from GET /api/sections.
+  role: SectionRole | null;
+}
+
+export interface CurrentUser {
+  id: number;
+  username: string;
+  isAdmin: boolean;
+  sections: { id: number; name: string; role: SectionRole }[];
+}
+
+export interface SectionMember {
+  userId: number;
+  username: string;
+  role: SectionRole;
+}
+
+export interface ManagedUser {
+  id: number;
+  username: string;
+  isAdmin: boolean;
+  createdAt: string;
+  memberships: { role: SectionRole; section: { id: number; name: string } }[];
+}
+
 export interface System {
   id: number;
   name: string;
+  sectionId: number;
 }
 
 export interface Team {
   id: number;
   name: string;
   leadName: string | null;
+  sectionId: number;
   // Systems this team is responsible for — purely informational, doesn't affect its
   // hours/pending/projects rollup (that's still driven only by ProjectEntity links).
   systems: System[];
@@ -122,6 +155,13 @@ export function computeCapacity(project: ProjectDetail): CapacityReport {
   };
 }
 
+// Distinguished from a plain Error so App can send the user back to the login screen when a
+// session expires mid-use, instead of showing "נדרשת התחברות" as an inline error on a screen
+// they can no longer load. Mirrors AppError's 401 on the server.
+export class UnauthorizedError extends Error {}
+
+// No `credentials` option: fetch already defaults to same-origin, and the app *is* same-origin
+// (Express serves web/dist, Vite proxies /api). "include" would drag CORS in for nothing.
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...options,
@@ -136,7 +176,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     } catch {
       // response had no JSON body
     }
-    throw new Error(message);
+    throw res.status === 401 ? new UnauthorizedError(message) : new Error(message);
   }
 
   if (res.status === 204) {
@@ -146,15 +186,69 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  login: (username: string, password: string) =>
+    request<CurrentUser>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () => request<void>("/api/auth/logout", { method: "POST" }),
+  me: () => request<CurrentUser>("/api/auth/me"),
+  changeOwnPassword: (currentPassword: string, newPassword: string) =>
+    request<void>("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
+  listSections: () => request<Section[]>("/api/sections"),
+  createSection: (name: string) =>
+    request<Section>("/api/sections", { method: "POST", body: JSON.stringify({ name }) }),
+  renameSection: (id: number, name: string) =>
+    request<Section>(`/api/sections/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+  deleteSection: (id: number) => request<void>(`/api/sections/${id}`, { method: "DELETE" }),
+
+  listSectionMembers: (sectionId: number) =>
+    request<SectionMember[]>(`/api/sections/${sectionId}/members`),
+  // Users who are not yet in this section. Separate from listUsers because that one is
+  // admin-only, and a section manager still has to be able to name someone to grant to.
+  listSectionCandidates: (sectionId: number) =>
+    request<{ id: number; username: string }[]>(`/api/sections/${sectionId}/candidates`),
+  addSectionMember: (sectionId: number, userId: number, role: SectionRole) =>
+    request<void>(`/api/sections/${sectionId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ userId, role }),
+    }),
+  setSectionMemberRole: (sectionId: number, userId: number, role: SectionRole) =>
+    request<void>(`/api/sections/${sectionId}/members/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
+  removeSectionMember: (sectionId: number, userId: number) =>
+    request<void>(`/api/sections/${sectionId}/members/${userId}`, { method: "DELETE" }),
+
+  listUsers: () => request<ManagedUser[]>("/api/users"),
+  createUser: (username: string, password: string, isAdmin: boolean) =>
+    request<ManagedUser>("/api/users", {
+      method: "POST",
+      body: JSON.stringify({ username, password, isAdmin }),
+    }),
+  setUserAdmin: (id: number, isAdmin: boolean) =>
+    request<ManagedUser>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify({ isAdmin }) }),
+  resetUserPassword: (id: number, password: string) =>
+    request<ManagedUser>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify({ password }) }),
+  deleteUser: (id: number) => request<void>(`/api/users/${id}`, { method: "DELETE" }),
+
+  resetData: (confirm: string) =>
+    request<void>("/api/admin/reset", { method: "POST", body: JSON.stringify({ confirm }) }),
+
   listSystems: () => request<System[]>("/api/systems"),
-  createSystem: (name: string) =>
-    request<System>("/api/systems", { method: "POST", body: JSON.stringify({ name }) }),
+  createSystem: (name: string, sectionId: number) =>
+    request<System>("/api/systems", { method: "POST", body: JSON.stringify({ name, sectionId }) }),
   renameSystem: (id: number, name: string) =>
     request<System>(`/api/systems/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
 
   listTeams: () => request<Team[]>("/api/teams"),
-  createTeam: (name: string) =>
-    request<Team>("/api/teams", { method: "POST", body: JSON.stringify({ name }) }),
+  createTeam: (name: string, sectionId: number) =>
+    request<Team>("/api/teams", { method: "POST", body: JSON.stringify({ name, sectionId }) }),
   deleteTeam: (id: number) => request<void>(`/api/teams/${id}`, { method: "DELETE" }),
   updateTeamLead: (id: number, leadName: string) =>
     request<Team>(`/api/teams/${id}/lead`, { method: "PATCH", body: JSON.stringify({ leadName }) }),

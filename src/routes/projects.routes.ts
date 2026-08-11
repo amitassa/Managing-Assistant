@@ -9,6 +9,13 @@ import {
   ensureUpcomingOccurrencesForAllProjects,
   ensureUpcomingOccurrencesForProject,
 } from "../services/occurrence.service";
+import {
+  requireSectionEdit,
+  requireSectionEditById,
+  requireSectionView,
+  visibleSectionIds,
+} from "../services/authorization.service";
+import { getAuth } from "../middleware/auth";
 
 export const projectsRouter = Router();
 
@@ -25,8 +32,10 @@ const fullProjectInclude = {
 
 projectsRouter.get(
   "/",
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const sectionIds = visibleSectionIds(getAuth(req));
     const projects = await prisma.project.findMany({
+      where: sectionIds === null ? {} : { system: { sectionId: { in: sectionIds } } },
       orderBy: { createdAt: "desc" },
       include: { system: true },
     });
@@ -39,9 +48,12 @@ projectsRouter.get(
 // systems, invite) that aggregate across all projects at once instead of one at a time.
 projectsRouter.get(
   "/full",
-  asyncHandler(async (_req, res) => {
-    await ensureUpcomingOccurrencesForAllProjects();
+  asyncHandler(async (req, res) => {
+    const sectionIds = visibleSectionIds(getAuth(req));
+    // Scoped, so a viewer's read never writes occurrences into another section's data.
+    await ensureUpcomingOccurrencesForAllProjects(sectionIds);
     const projects = await prisma.project.findMany({
+      where: sectionIds === null ? {} : { system: { sectionId: { in: sectionIds } } },
       orderBy: { createdAt: "desc" },
       include: fullProjectInclude,
     });
@@ -53,6 +65,9 @@ projectsRouter.get(
   "/:id",
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id, "מזהה פרויקט");
+    // View, not edit: this route writes occurrences, but that is system-managed bookkeeping
+    // and a viewer must still be able to open a project. Never derive this from the verb.
+    await requireSectionView(req, { kind: "project", id }, `פרויקט עם מזהה ${id} לא נמצא`);
 
     // Top up every Recurring item under this project to UPCOMING_OCCURRENCES_COUNT future
     // dates before reading — occurrences drift out of date as time passes otherwise. Done
@@ -85,6 +100,7 @@ projectsRouter.post(
     const body = req.body ?? {};
     const systemId = requireId(body.systemId, "מערכת");
     await requireExistingSystem(systemId);
+    await requireSectionEdit(req, { kind: "system", id: systemId }, `מערכת עם מזהה ${systemId} לא נמצאה`);
 
     const project = await prisma.project.create({
       data: {
@@ -107,6 +123,10 @@ projectsRouter.put(
   "/:id",
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id, "מזהה פרויקט");
+    // Before the body is validated, so a caller without edit rights gets a flat 403 instead of
+    // validation feedback about a project they may not touch.
+    await requireSectionEdit(req, { kind: "project", id }, `פרויקט עם מזהה ${id} לא נמצא`);
+
     const body = req.body ?? {};
     const systemId = requireId(body.systemId, "מערכת");
 
@@ -115,21 +135,26 @@ projectsRouter.put(
       throw new AppError(`פרויקט עם מזהה ${id} לא נמצא`, 404);
     }
     await requireExistingSystem(systemId);
+    // Checked separately: a project may only be moved into a system the caller can also edit,
+    // otherwise this would be a way to push a project out of your own section.
+    await requireSectionEdit(req, { kind: "system", id: systemId }, `מערכת עם מזהה ${systemId} לא נמצאה`);
 
     const updated = await prisma.project.update({
       where: { id },
       data: {
         systemId,
         name: requireString(body.name, "שם הפרויקט"),
-        purpose: requireString(body.purpose, "מטרה"),
-        output: requireString(body.output, "תפוקה"),
-        measurableKPIs: requireString(body.measurableKPIs, "יעדים מדידים"),
+        // Optional, unlike creation: purpose/output/KPIs may start blank and get filled in
+        // later. PUT is a full replace, so a cleared field must become an explicit "" (like
+        // confluenceUrl below) rather than optionalString's undefined, which Prisma treats as
+        // "leave the old value alone".
+        purpose: optionalString(body.purpose) ?? "",
+        output: optionalString(body.output) ?? "",
+        measurableKPIs: optionalString(body.measurableKPIs) ?? "",
         managerName: requireString(body.managerName, "מנהל פרויקט"),
         seniorSponsorName: requireString(body.seniorSponsorName, "בכיר אחראי"),
         leadTeamLeaderName: requireString(body.leadTeamLeaderName, "ראש צוות מוביל"),
-        // PUT is a full replace, unlike POST where there's no prior value to clear — so an
-        // empty confluenceUrl here must become an explicit null. optionalString's undefined
-        // would make Prisma skip the field entirely, silently leaving the old link in place.
+        // Empty confluenceUrl here must become an explicit null for the same reason as above.
         confluenceUrl: optionalString(body.confluenceUrl) ?? null,
       },
     });
@@ -141,6 +166,8 @@ projectsRouter.post(
   "/:id/deadline",
   asyncHandler(async (req, res) => {
     const projectId = requireId(req.params.id, "מזהה פרויקט");
+    await requireSectionEdit(req, { kind: "project", id: projectId }, `פרויקט עם מזהה ${projectId} לא נמצא`);
+
     const body = req.body ?? {};
     const updated = await updateProjectDeadline({
       projectId,
@@ -155,6 +182,8 @@ projectsRouter.get(
   "/:id/capacity",
   asyncHandler(async (req, res) => {
     const id = requireId(req.params.id, "מזהה פרויקט");
+    await requireSectionView(req, { kind: "project", id }, `פרויקט עם מזהה ${id} לא נמצא`);
+
     const report = await getProjectCapacityReport(id);
     res.json(report);
   })

@@ -1,29 +1,48 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../../api";
-import type { ProjectDetail, Team } from "../../api";
-import { formatHours, initial, projectHours, projectPending, projectsForTeam } from "../../lib/derived";
+import type { ProjectDetail, Section, Team } from "../../api";
+import {
+  editableSections,
+  formatHours,
+  initial,
+  projectHours,
+  projectPending,
+  projectsForTeam,
+} from "../../lib/derived";
+import { SearchFilter, useSearchFilter } from "../SearchFilter";
+import { SectionPicker } from "../SectionPicker";
+import { useUser } from "../../user";
 
 interface Props {
   projects: ProjectDetail[];
   teams: Team[];
+  sections: Section[];
   onOpenTeam: (id: number) => void;
   onChange: () => void;
 }
 
 const ACCENT = "var(--color-accent-700)";
 
-export function TeamsScreen({ projects, teams, onOpenTeam, onChange }: Props) {
+export function TeamsScreen({ projects, teams, sections, onOpenTeam, onChange }: Props) {
+  const user = useUser();
+  const mySections = editableSections(user, sections);
+
+  const sectionFilter = useSearchFilter(sections);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
+  const [sectionId, setSectionId] = useState<number | null>(mySections[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const visibleTeams = teams.filter((t) => sectionFilter.matches(t.sectionId));
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (sectionId === null) return;
     setSubmitting(true);
     setError(null);
     try {
-      await api.createTeam(name);
+      await api.createTeam(name, sectionId);
       setName("");
       setShowForm(false);
       onChange();
@@ -43,9 +62,22 @@ export function TeamsScreen({ projects, teams, onOpenTeam, onChange }: Props) {
             קיבוץ פרויקטים ולו״זים לפי צוות בתוך הקבוצה
           </p>
         </div>
-        <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
-          {showForm ? "ביטול" : "צוות חדש"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <SearchFilter
+            items={sections}
+            label="סינון לפי מדור"
+            placeholder="הקלדת שם מדור..."
+            open={sectionFilter.open}
+            query={sectionFilter.query}
+            onToggle={sectionFilter.toggle}
+            onQueryChange={sectionFilter.setQuery}
+          />
+          {mySections.length > 0 && (
+            <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
+              {showForm ? "ביטול" : "צוות חדש"}
+            </button>
+          )}
+        </div>
       </header>
 
       {error && <p className="ma-error">{error}</p>}
@@ -64,14 +96,16 @@ export function TeamsScreen({ projects, teams, onOpenTeam, onChange }: Props) {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <button type="submit" className="ma-btn" disabled={submitting}>
+          <SectionPicker sections={mySections} value={sectionId} onChange={setSectionId} />
+          <button type="submit" className="ma-btn" disabled={submitting || sectionId === null}>
             {submitting ? "שומר..." : "שמירה"}
           </button>
+          {sectionId === null && <span className="ma-muted">אין לך מדור שבו ניתן ליצור צוות.</span>}
         </form>
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 16 }}>
-        {teams.map((team) => {
+        {visibleTeams.map((team) => {
           const teamProjects = projectsForTeam(projects, team.id);
           const hours = teamProjects.reduce((sum, p) => sum + projectHours(p), 0);
           const pending = teamProjects.reduce((sum, p) => sum + projectPending(p), 0);
@@ -165,7 +199,7 @@ export function TeamsScreen({ projects, teams, onOpenTeam, onChange }: Props) {
             </div>
           );
         })}
-        {teams.length === 0 && <p className="ma-muted">אין עדיין צוותים.</p>}
+        {visibleTeams.length === 0 && <p className="ma-muted">אין עדיין צוותים.</p>}
       </div>
     </div>
   );

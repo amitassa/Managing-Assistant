@@ -9,15 +9,19 @@ function weeksFromToday(offset: number): Date {
 }
 
 async function main() {
+  // Every system and team belongs to a section, so it has to exist first. The name matches
+  // the one the add_sections_and_users migration backfills onto pre-existing rows.
+  const section = await prisma.section.create({ data: { name: "מדור ברירת מחדל" } });
+
   const [resourceSystem] = await Promise.all([
-    prisma.system.create({ data: { name: "מערכת ניהול משאבים" } }),
-    prisma.system.create({ data: { name: "מערכת חיוב" } }),
-    prisma.system.create({ data: { name: "מערכת CRM" } }),
+    prisma.system.create({ data: { name: "מערכת ניהול משאבים", sectionId: section.id } }),
+    prisma.system.create({ data: { name: "מערכת חיוב", sectionId: section.id } }),
+    prisma.system.create({ data: { name: "מערכת CRM", sectionId: section.id } }),
   ]);
 
   const [infraTeam] = await Promise.all([
-    prisma.team.create({ data: { name: "צוות תשתיות" } }),
-    prisma.team.create({ data: { name: "צוות פיתוח מוצר" } }),
+    prisma.team.create({ data: { name: "צוות תשתיות", sectionId: section.id } }),
+    prisma.team.create({ data: { name: "צוות פיתוח מוצר", sectionId: section.id } }),
   ]);
 
   const project = await prisma.project.create({

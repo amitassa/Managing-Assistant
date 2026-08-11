@@ -1,20 +1,39 @@
 import { useState } from "react";
-import type { ProjectDetail, System } from "../../api";
-import { deadlineState, formatDate, formatHours, initial, projectHours, projectPending } from "../../lib/derived";
+import type { ProjectDetail, Section, System } from "../../api";
+import {
+  deadlineState,
+  editableSections,
+  formatDate,
+  formatHours,
+  initial,
+  projectHours,
+  projectPending,
+} from "../../lib/derived";
+import { useUser } from "../../user";
 import { NewProjectForm } from "../NewProjectForm";
+import { SearchFilter, useSearchFilter } from "../SearchFilter";
 
 interface Props {
   projects: ProjectDetail[];
   systems: System[];
+  sections: Section[];
   onOpenProject: (id: number) => void;
   onChange: () => void;
 }
 
-export function ProjectsScreen({ projects, systems, onOpenProject, onChange }: Props) {
-  const [sysFilter, setSysFilter] = useState<number | "all">("all");
+export function ProjectsScreen({ projects, systems, sections, onOpenProject, onChange }: Props) {
+  const user = useUser();
+  const sectionFilter = useSearchFilter(sections);
+
+  // The system filter is scoped to the section search — narrowing by section also narrows
+  // which systems are offered as a sub-filter, since every system belongs to exactly one.
+  const systemsInSection = systems.filter((s) => sectionFilter.matches(s.sectionId));
+  const systemFilter = useSearchFilter(systemsInSection);
   const [showForm, setShowForm] = useState(false);
 
-  const visible = sysFilter === "all" ? projects : projects.filter((p) => p.systemId === sysFilter);
+  const visible = projects.filter(
+    (p) => sectionFilter.matches(p.system.sectionId) && systemFilter.matches(p.systemId)
+  );
   const totalHours = visible.reduce((sum, p) => sum + projectHours(p), 0);
 
   return (
@@ -27,23 +46,36 @@ export function ProjectsScreen({ projects, systems, onOpenProject, onChange }: P
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <button className="ma-seg" aria-pressed={sysFilter === "all"} onClick={() => setSysFilter("all")}>
-            כל המערכות
-          </button>
-          {systems.map((s) => (
-            <button key={s.id} className="ma-seg" aria-pressed={sysFilter === s.id} onClick={() => setSysFilter(s.id)}>
-              {s.name}
+          <SearchFilter
+            items={sections}
+            label="סינון לפי מדור"
+            placeholder="הקלדת שם מדור..."
+            open={sectionFilter.open}
+            query={sectionFilter.query}
+            onToggle={sectionFilter.toggle}
+            onQueryChange={sectionFilter.setQuery}
+          />
+          <SearchFilter
+            items={systemsInSection}
+            label="סינון לפי מערכת"
+            placeholder="הקלדת שם מערכת..."
+            open={systemFilter.open}
+            query={systemFilter.query}
+            onToggle={systemFilter.toggle}
+            onQueryChange={systemFilter.setQuery}
+          />
+          {editableSections(user, sections).length > 0 && (
+            <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
+              {showForm ? "ביטול" : "פרויקט חדש"}
             </button>
-          ))}
-          <button className="ma-btn" onClick={() => setShowForm((v) => !v)}>
-            {showForm ? "ביטול" : "פרויקט חדש"}
-          </button>
+          )}
         </div>
       </header>
 
       {showForm && (
         <NewProjectForm
           systems={systems}
+          sections={sections}
           onCancel={() => setShowForm(false)}
           onCreated={(id) => {
             setShowForm(false);
